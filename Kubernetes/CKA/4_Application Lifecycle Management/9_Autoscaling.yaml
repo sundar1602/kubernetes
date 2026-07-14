@@ -1,0 +1,25 @@
+----- Scaling in Kubernetes -----
+
+Kubernetes is specifically designed for hosting containerized applications and incorporates scaling based on current demands. It supports two main scaling types
+- Workload Scaling: Adjusting the number of containers or Pods running in the cluster.
+- Cluster (Infrastructure) Scaling: Adding or removing nodes (servers) from the cluster.
+
+Cluster Infrastructure Scaling
+ - Horizontal Scaling: Add more nodes.
+ - Vertical Scaling: Enhance the resources (CPU, memory) of existing nodes.
+
+Workload Scaling
+- Horizontal Scaling: Create additional Pods.
+- Vertical Scaling: Modify the resource limits and requests for existing Pods
+
+----- Approaches to Scaling in Kubernetes -----
+
+Manual Scaling
+kubectl join ... <Infrastructure Scaling (Horizontal)>
+kubectl scale ... <Workload Scaling (Horizontal)>
+kubectl edit ... <Pod Resource Adjustment (Vertical)>
+
+Automated Scaling
+- Kubernetes Cluster Autoscaler: Automatically adjusts the number of nodes in the cluster by adding or removing nodes when needed.
+- Horizontal Pod Autoscaler (HPA): Monitors metrics and adjusts the number of Pods dynamically.
+- Vertical Pod Autoscaler (VPA): Automatically changes resource allocations for running Pods based on observed usage.

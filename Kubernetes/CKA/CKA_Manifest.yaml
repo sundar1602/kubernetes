@@ -1,0 +1,392 @@
+### Ingress - Service - Pod Mapping ###
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    meta.helm.sh/release-name: ckng
+    meta.helm.sh/release-namespace: paas
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+  labels:
+    app.kubernetes.io/component: ckng
+    app.kubernetes.io/instance: ckng
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: ckng
+    app.kubernetes.io/part-of: ckng
+    app.kubernetes.io/version: 23.12-FP2PP1
+    helm.sh/chart: ckng-7.2.1
+  name: paas-ckng-proxy
+  namespace: paas
+spec:
+  rules:
+  - host: apigw.ncs-n18.dyn.nesc.nokia.net
+    http:
+      paths:
+      - backend:
+          service:
+            name: ckng
+            port:
+              number: 8443
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - apigw.ncs-n18.dyn.nesc.nokia.net
+    secretName: ingress-default-tls-certificate
+    
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    meta.helm.sh/release-name: ckng
+    meta.helm.sh/release-namespace: paas
+  labels:
+    app.kubernetes.io/component: ckng
+    app.kubernetes.io/instance: ckng
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: ckng
+    app.kubernetes.io/part-of: ckng
+    app.kubernetes.io/version: 23.12-FP2PP1
+    helm.sh/chart: ckng-7.2.1
+  name: ckng
+  namespace: paas
+spec:
+  clusterIP: 10.254.22.71
+  clusterIPs:
+  - 10.254.22.71
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: https-proxy
+    port: 8443
+    protocol: TCP
+    targetPort: https-proxy
+  - name: https-admin
+    port: 8444
+    protocol: TCP
+    targetPort: https-admin
+  selector:
+    app.kubernetes.io/component: ckng
+    app.kubernetes.io/instance: ckng
+    app.kubernetes.io/name: ckng
+  sessionAffinity: None
+  type: ClusterIP
+  
+ports:
+- containerPort: 8000
+  name: http-proxy
+  protocol: TCP
+- containerPort: 8001
+  name: http-admin
+  protocol: TCP
+- containerPort: 8443
+  name: https-proxy
+  protocol: TCP
+- containerPort: 8444
+  name: https-admin
+  protocol: TCP
+  
+### Reosurce Quota ###
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute-quota
+  namespace: dev
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "4"
+    requests.memory: 5Gi
+    limits.cpu: "10"
+    limits.memory: 10Gi
+
+### Limit Range ###
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: cpu-resource-constraint
+spec:
+  limits:
+  - default: # this section defines default limits
+      cpu: 500m
+    defaultRequest: # this section defines default requests
+      cpu: 500m
+    max: # max and min define the limit range
+      cpu: "1"
+    min:
+      cpu: 100m
+    type: Container
+
+### Toleration & Node Selectors ###
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx
+  tolerations:
+    - key: "app"
+      value: "blue"
+      operator: "Equal"
+      effect: "NoSchedule"
+
+- Equal: The pod tolerates the taint only if the key and value match exactly
+- Exists: The pod tolerates the taint as long as the key exists, regardless of its value
+
+spec:
+  containers:
+    - name: data-processor
+      image: data-processor
+  nodeSelector:
+    size: Large
+    
+### DaemonSet ###
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: monitoring-daemon
+spec:
+  selector:
+    matchLabels:
+      app: monitoring-agent
+  template:
+    metadata:
+      labels:
+        app: monitoring-agent
+    spec:
+      containers:
+        - name: monitoring-agent
+          image: monitoring-agent
+          
+### VPA ###
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: my-app-vpa
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: my-app
+  updatePolicy:
+    updateMode: "Auto"
+  resourcePolicy:
+    containerPolicies:
+    - containerName: "my-app"
+      minAllowed:
+        cpu: "250m"
+      maxAllowed:
+        cpu: "2"
+      controlledResources: ["cpu"]
+      
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: cache-vpa
+  namespace: caching
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: cache-statefulset
+  updatePolicy:
+    updateMode: "Initial"
+  resourcePolicy:
+    containerPolicies:
+    - containerName: "cache-container"
+      minAllowed:
+        cpu: "100m"
+        memory: "256Mi"
+      maxAllowed:
+        cpu: "500m"
+        memory: "512Mi"
+      
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: analytics-vpa
+  namespace: cka24456
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: analytics-deployment
+  updatePolicy:
+    updateMode: "Auto"
+
+ The VPA supports multiple update modes
+- Off: Only provides recommendations without any modifications.
+- Initial: Applies recommendations only to newly created pods.
+- Recreate: Evicts pods running with suboptimal resource allocations, leading to pod restarts.
+- Auto: Currently behaves like "recreate" by evicting pods to apply updated values. In the future, auto mode may support "in-place updates" without restarting pods
+
+### HPA ###
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-ui-hpa
+  namespace: ck1967
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web-ui-deployment
+  minReplicas: 2
+  maxReplicas: 12
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 65
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 45
+      policies:
+      - type: Percent
+        value: 20
+        periodSeconds: 45
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+
+### StorageClass, PV and PVC ###
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: orange-stc-cka07-str
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: orange-pv-cka07-str
+spec:
+  capacity:
+    storage: 150Mi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: orange-stc-cka07-str
+  hostPath:
+    path: /opt/orange-data-cka07-str
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - cluster1-controlplane
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc
+spec:
+  volumeName: orange-pv-cka07-str
+  storageClassName: orange-stc-cka07-str 
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 128Mi
+      
+### gateway-api - HTTPRoute ####
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web-route
+  namespace: nginx-gateway
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: web-gateway
+  hostnames:
+    - "cluster2-controlplane"
+  rules:
+    - backendRefs:
+        - name: web-service
+          port: 80
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web-portal-httproute
+  namespace: cka3658
+spec:
+  parentRefs:
+    - name: nginx-gateway
+      namespace: nginx-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: web-portal-service-v1
+          port: 80
+          weight: 80
+        - name: web-portal-service-v2
+          port: 80
+          weight: 20
+          
+### Command and Argument ####
+command:
+          - "bin/sh"
+          - "-c"
+          - "sleep 10000"
+          
+### Resource Quota ####
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute-quota
+  namespace: dev
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "4"
+    requests.memory: 5Gi
+    limits.cpu: "10"
+    limits.memory: 10Gi
+    
+### Injecting a ConfigMap / Secret  into a Pod ##########
+envFrom:
+  - configMapRef:
+      name: app-config
+env:
+  - name: APP_COLOR
+    valueFrom:
+      configMapKeyRef:
+        name: app-config
+        key: APP_COLOR
+        
+env:
+  - name: APP_COLOR
+    valueFrom:
+      secretKeyRef:
+        name: app-secrets
+        key: color
+
+envFrom:
+- secretRef:
+    name: app-secret
+
+volumes:
+- name: app-secret-volume
+  secret:
+    secretName: app-secret
+    
+volumes:
+  - name: app-config-volume
+    configMap:
+      name: app-config

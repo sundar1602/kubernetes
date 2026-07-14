@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+  labels:
+    app: myapp
+    type: front-end
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx
+      
+# apiVersion - This field indicates the version of the Kubernetes API you are using
+# kind - This specifies the type of object being created
+# metadata - The metadata section provides details about the object, including its name and labels
+# spec - The spec section provides specific configuration details for the object. For a Pod, this is where you define its containers
+      
+# kubectl create -f pod-definition.yaml
+# kubectl get pods 
+# kubectl describe pod myapp-pod

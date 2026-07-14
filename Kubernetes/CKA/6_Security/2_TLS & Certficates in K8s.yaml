@@ -1,0 +1,297 @@
+----- CA Certficate -----
+ca.pem 
+ca.key 
+
+----- Server Certficate -----
+apiserver.pem 
+apiserver.key
+etcd.pem 
+etcd.key 
+kubelet.pem 
+kubelet.key 
+
+apiserver-etcd-client.pem 
+apiserver-etcd-client.key 
+apiserver-kubelet-client.pem 
+apiserver-kubelet-client.key 
+
+----- client Certficates -----
+admin.pem 
+admin.key 
+scheduler.pem 
+scheduler.key 
+controller-manager.pem 
+controller-manager.key 
+kube-proxy.pem 
+kube-proxy.key 
+
+----- Kubernetes TLS Certificate Creation -----
+
+Generating CA Certificates
+# openssl genrsa -out ca.key 2048 (private key)
+# openssl req -new -key ca.key -subj "/CN=KUBERNETES-CA" -out ca.csr (CSR)
+# openssl x509 -req -in ca.csr -signkey ca.key -out ca.crt (CSR self-signed)
+
+Admin User Certificate
+# openssl genrsa -out admin.key 2048 (private key)
+# openssl req -new -key admin.key -subj "/CN=kube-admin/O=system:masters" -out admin.csr (CSR)
+# openssl x509 -req -in admin.csr -CA ca.crt -CAkey ca.key -out admin.crt (CSR signed by CA)
+
+Using Client Certificates in API Requests
+# curl https://kube-apiserver:6443/api/v1/pods  --key admin.key --cert admin.crt --cacert ca.crt
+  
+  "kind": "PodList",
+  "apiVersion": "v1",
+  "metadata": {
+    "selfLink": "/api/v1/pods"
+  },
+  "items": []
+}
+
+Server-Side Certificates
+- If etcd is running as a cluster, remember to generate peer certificates to secure inter-member communications
+  # cat etcd.yaml
+    - --advertise-client-urls=https://127.0.0.1:2379
+    - --key-file=/path-to-certs/etcdserver.key
+    - --cert-file=/path-to-certs/etcdserver.crt
+    - --client-cert-auth=true
+    - --data-dir=/var/lib/etcd
+    - --initial-advertise-peer-urls=https://127.0.0.1:2380
+    - --initial-cluster=master=https://127.0.0.1:2380
+    - --listen-client-urls=https://127.0.0.1:2379
+    - --listen-peer-urls=https://127.0.0.1:2380
+    - --name=master
+    - --peer-cert-file=/path-to-certs/etcdpeer1.crt
+    - --peer-client-cert-auth=true
+    - --peer-key-file=/etc/kubernetes/pki/etcd/peer.key
+    - --peer-trusted-ca-file=/etc/kubernetes/pki/etcd/ca.crt
+    - --snapshot-count=10000
+    - --trusted-ca-file=/etc/kubernetes/pki/etcd/ca.crt
+
+- The Kube API server is the primary access point for the cluster and is known by several aliases such as
+  1. "kubernetes", "kubernetes.default", and "kubernetes.default.svc.cluster.local", as well as its IP address
+  2. This diversity requires that its certificate includes multiple Subject Alternative Names (SANs)
+  
+     [req]
+     req_extensions = v3_req
+     distinguished_name = req_distinguished_name
+     
+     
+     [v3_req]
+     basicConstraints = CA:FALSE
+     keyUsage = nonRepudiation, digitalSignature, keyEncipherment
+     subjectAltName = @alt_names
+     
+     
+     [alt_names]
+     DNS.1 = kubernetes
+     DNS.2 = kubernetes.default
+     DNS.3 = kubernetes.default.svc
+     DNS.4 = kubernetes.default.svc.cluster.local
+     IP.1 = 10.96.0.1
+     IP.2 = 172.17.0.87
+     
+- Kubelet Certficate
+  1. Every node needs its own certificate and key pair. When generating these certificates, name them according to the node's identity (e.g., node01, node02, node03)
+  2. This certificate should include an identity format such as "system:node" to ensure the API server can assign the appropriate group membership (e.g., system:nodes)
+  
+    [root@ncs-n18-control-01 ssl]# cat kubelet.openssl.cfg
+    [req]
+    x509_extensions    = v3_req
+    req_extensions     = v3_req
+    distinguished_name = req_distinguished_name
+    prompt             = no
+    
+    [req_distinguished_name]
+    C  = AA
+    ST = AA
+    L  = AA
+    O  = system:nodes
+    OU = AA
+    CN = system:node:ncs-n18-control-01
+    
+    [v3_ca]
+    subjectKeyIdentifier   = hash
+    authorityKeyIdentifier = keyid:always,issuer:always
+    basicConstraints       = CA:TRUE
+    keyUsage               = digitalSignature, nonRepudiation, keyEncipherment, dataEncipherment, keyAgreement, keyCertSign
+    
+    [v3_req]
+    basicConstraints = CA:FALSE
+    keyUsage         = nonRepudiation, digitalSignature, keyEncipherment
+    extendedKeyUsage = clientAuth, serverAuth
+    subjectAltName   = @alt_names
+    
+    [alt_names]
+    IP.2 = 100.77.212.175
+    IP.3 = 127.0.0.1
+    IP.4 = ::1
+    DNS.1 = ncs-n18-control-01
+    DNS.2 = ncs-n18-control-01
+    DNS.3 = ncs-n18-control-01
+    DNS.4 = ncs-n18-control-01
+    
+----- All K8s controleplane component & CA Certficate -----
+
+[root@ncs-n18-control-01 ssl]# pwd
+/etc/kubernetes/ssl
+[root@ncs-n18-control-01 ssl]# ll
+total 116
+-rw-r-----. 1 root root 1675 Sep 23  2024 aggregator-proxy-key.pem
+-rw-------. 1 root root  725 Sep 23  2024 aggregator-proxy.openssl.cfg
+-rw-r-----. 1 root root 1330 Sep 23  2024 aggregator-proxy.pem
+-rw-r-----. 1 root root 1675 Sep 23  2024 apiserver-key.pem
+-rw-------. 1 root root  904 Sep 23  2024 apiserver.openssl.cfg
+-rw-r-----. 1 root root 1517 Sep 23  2024 apiserver.pem
+-rw-r-----. 1 root root 1704 Sep 23  2024 ca-key.pem
+-rw-r--r--. 1 root root 1257 Sep 23  2024 ca.pem
+-rw-r-----. 1 root root 1679 Sep 23  2024 cluster-admin-key.pem
+-rw-------. 1 root root  731 Sep 23  2024 cluster-admin.openssl.cfg
+-rw-r-----. 1 root root 1338 Sep 23  2024 cluster-admin.pem
+-rw-r-----. 1 root root 1679 Sep 23  2024 default-ns-admin-key.pem
+-rw-------. 1 root root  743 Sep 23  2024 default-ns-admin.openssl.cfg
+-rw-r-----. 1 root root 1354 Sep 23  2024 default-ns-admin.pem
+-rw-r-----. 1 root root 1679 Sep 23  2024 kube-controller-manager-key.pem
+-rw-------. 1 root root  739 Sep 23  2024 kube-controller-manager.openssl.cfg
+-rw-r-----. 1 root root 1350 Sep 23  2024 kube-controller-manager.pem
+-rw-r-----. 1 root root 1675 Sep 23  2024 kubelet-key.pem
+-rw-------. 1 root root  836 Sep 23  2024 kubelet.openssl.cfg
+-rw-r-----. 1 root root 1456 Sep 23  2024 kubelet.pem
+-rw-r-----. 1 root root 1679 Sep 23  2024 kube-proxy-key.pem
+-rw-------. 1 root root  740 Sep 23  2024 kube-proxy.openssl.cfg
+-rw-r-----. 1 root root 1350 Sep 23  2024 kube-proxy.pem
+-rw-r-----. 1 root root 1675 Sep 23  2024 kube-scheduler-key.pem
+-rw-------. 1 root root  730 Sep 23  2024 kube-scheduler.openssl.cfg
+-rw-r-----. 1 root root 1338 Sep 23  2024 kube-scheduler.pem
+-rw-r-----. 1 root root 1679 Sep 23  2024 serviceaccount-key.pem
+-rw-------. 1 root root  701 Sep 23  2024 serviceaccount.openssl.cfg
+-rw-r-----. 1 root root 1322 Sep 23  2024 serviceaccount.pem
+
+----- Inspecting Certificate Details -----
+
+# openssl x509 -in /etc/kubernetes/ssl/apiserver.pem -text -noout
+
+[root@ncs-n18-control-01 ssl]# openssl x509 -in /etc/kubernetes/ssl/apiserver.pem -text -noout
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+            2e:f4:2f:96:93:0c:03:98:f5:e8:62:1c:c7:71:ef:49:23:05:d7:ae
+        Signature Algorithm: sha256WithRSAEncryption
+        Issuer: C = AA, ST = AA, L = AA, O = AA, OU = AA, CN = BCMT
+        Validity
+            Not Before: Sep 23 01:10:18 2024 GMT
+            Not After : Dec 25 01:10:18 2026 GMT
+        Subject: C = AA, ST = AA, L = AA, O = NOKIA, OU = AA, CN = k8s-apiserver.ncs
+        Subject Public Key Info:
+            Public Key Algorithm: rsaEncryption
+                RSA Public-Key: (2048 bit)
+                Modulus:
+                    00:a6:d9:70:47:f8:92:4c:3e:e0:da:0a:c4:4f:93:
+                    5e:db:13:38:0c:6a:cf:f9:b6:88:43:51:6f:5f:1d:
+                    dd:d8:01:3c:b3:35:07:91:a3:ed:0d:46:88:c5:27:
+                    7a:08:01:fa:56:b5:73:5f:ad:11:ba:25:af:69:56:
+                    53:4b:8b:7b:9a:e4:9e:55:89:cf:d9:af:84:47:78:
+                    a1:f7:96:f5:d0:18:47:2d:6e:a5:99:ee:d1:2d:6d:
+                    86:9f:16:65:92:fe:76:7b:3a:c0:a9:6c:2b:b4:30:
+                    ab:dd:52:c5:10:8f:00:27:b1:bf:17:48:ad:02:f7:
+                    15:28:3c:99:fd:f5:16:20:c3:09:05:65:94:bd:29:
+                    82:cd:8f:54:85:f1:0f:4a:7d:c0:ab:ae:86:00:b8:
+                    2d:f0:f1:3d:a9:8c:d4:56:a4:24:35:8a:64:a5:fb:
+                    e1:11:b2:d5:63:ec:f8:76:9f:1f:88:9e:29:25:a8:
+                    46:3e:4d:76:98:c1:15:0d:92:b8:47:2b:f2:d4:66:
+                    60:f3:79:80:5d:97:82:07:4c:44:71:c0:30:63:a0:
+                    ac:d4:1d:66:38:e2:d2:7e:46:9a:68:53:a1:cb:db:
+                    2c:46:4a:8c:e8:c7:2c:08:41:5a:6f:e7:fb:21:fb:
+                    a6:3f:86:74:96:0c:41:41:40:dc:25:66:54:58:50:
+                    ae:bd
+                Exponent: 65537 (0x10001)
+        X509v3 extensions:
+            X509v3 Basic Constraints:
+                CA:FALSE
+            X509v3 Key Usage:
+                Digital Signature, Non Repudiation, Key Encipherment
+            X509v3 Extended Key Usage:
+                TLS Web Client Authentication, TLS Web Server Authentication
+            X509v3 Subject Alternative Name:
+                IP Address:10.254.0.1, IP Address:100.77.212.175, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1, DNS:k8s-apiserver, DNS:k8s-apiserver.bcmt, DNS:k8s-apiserver.ncs, DNS:kubernetes.default, DNS:kubernetes.default.svc, DNS:kubernetes.default.svc.cluster.local
+    Signature Algorithm: sha256WithRSAEncryption
+         3a:08:34:52:0c:86:f0:eb:8c:55:2a:48:3f:11:65:9d:ea:21:
+         49:8e:fe:d4:c5:94:9a:61:67:01:df:c9:ec:01:69:2d:b9:cd:
+         74:cc:c0:a6:52:d5:87:9b:97:4d:9f:72:4a:92:0b:07:b8:ce:
+         ff:17:e1:d0:7c:29:9a:75:fc:62:f7:1c:4f:8f:60:10:fe:c4:
+         a6:c8:96:35:89:ff:cb:ba:02:96:7e:ad:b3:bb:f5:88:1c:9c:
+         0f:7c:5e:5d:62:35:d1:0c:58:66:53:c4:0f:0e:83:33:e5:3b:
+         ed:42:39:a6:34:85:e1:92:c4:8b:e4:0d:95:dc:a3:5c:cf:7e:
+         21:f5:fe:72:8e:09:64:31:2e:fa:14:f7:43:4f:a3:18:3d:43:
+         1b:dd:97:fb:6b:c8:f6:72:23:2a:15:ed:7c:3f:ef:ff:8b:09:
+         36:26:7f:f1:f8:e8:7b:6a:c9:dd:85:00:d2:6c:0a:68:31:f0:
+         97:e4:8e:2b:08:7f:28:27:3b:9c:c4:46:68:5d:51:44:7b:cd:
+         c2:d1:f2:7c:01:d2:b2:a5:b7:c8:44:20:29:eb:9c:30:e6:18:
+         8a:a8:9d:1a:dd:7b:d4:cd:4b:75:2f:7e:3b:60:12:55:8a:25:
+         d9:27:1a:9c:be:eb:b0:22:42:5c:b5:e3:de:51:93:c3:fc:ae:
+         58:58:c4:a7
+
+
+----- Certficate API -----
+
+Step 1: User Generates Private Key and CSR
+# openssl genrsa -out jane.key 2048
+
+Step 2: Administrator Creates a CSR Object
+
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: jane
+spec:
+  expirationSeconds: 600 # seconds
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+  request: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNUUw0tLS0KTUl1Q1dEQ0NBVUFDQVFBd0V6RVJHQTFVdU0R6VjRkNHTQ0RzU0aU1yY3I0d11qYXl0c1RUVFRlQiVtNS0tLS0tLkRvd25nUIDhUnQ0dXJ0YW50YmlsZWdslNQZHYR0W1nNHh1RVFLdLtJPG0tLkFUTUJQS0w0UlRqS1JlTVUyZUl3bTJaSE44TG5NQ2czTWc9PQ==
+  
+# kubectl get csr 
+NAME      AGE   SIGNERNAME                                   REQUESTOR                  REQUESTEDDURATION   CONDITION
+jane      10m   kubernetes.io/kube-apiserver-client         admin@example.com  
+  
+Step 3: Approving the CSR
+
+# kubectl certificate approve jane
+
+After approval, Kubernetes signs the CSR with the CA key pair, and the certificate is embedded in the CertificateSigningRequest object's YAML output as a base64 encoded string. You can decode it using base64 utilities to view the plain text certificate
+
+Below is an example output of a CertificateSigningRequest object
+
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  creationTimestamp: 2019-02-13T16:36:43Z
+  name: new-user
+spec:
+  groups:
+    - system:masters
+    - system:authenticated
+  expirationSeconds: 600
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+  username: kubernetes-admin
+status:
+  certificate: L$0tL1CRUdJTiBDRVJUSUZJQ0FURS9tL0t1SURDakNDQWZLZ0F3SUJBZ0lVRmwyQ2wXYXoxalW5M3JNVisreFRYQYouW3dnd0RWpL1pJaHZjTkFRRUwkQkFBd0ZVUnRVMVhQTFRUVF4TUhM1ZpHkdVpMjxkF1RncweE9UQ1NVE14TmpNeU1EQmFgdGl0dY0ZFBl2ajNuSXY3eFd3I1Rm5u440c0t520vXukwTFM5V29ge1hHZdWCMlEZ2FOMVVMRFBXTVhjN09FVnVjSk1k4weRUVtR5tD11zWeHVjS1h6g1dV0pMediMUGbXYFKWVKWMVmBjRVRTY3dod2xiO1ND0kLS0tL1F0kQg0V5VElSGUNBVEUt
+  conditions:
+    - lastUpdateTime: 2019-02-13T16:37:21Z
+      message: This CSR was approved by kubectl certificate approve.
+      reason: KubectlApprove
+      type: Approved
+      
+
+Note: 
+- all certificate-related operations—such as CSR approval and signing—are managed by the Controller Manager
+- The Controller Manager includes dedicated controllers for CSR approval and CSR signing tasks. Since signing certificates requires access to the CA's root certificate and private key, its configuration specifies the file paths to these credentials
+  
+
+
+

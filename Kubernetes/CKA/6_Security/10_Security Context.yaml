@@ -1,0 +1,99 @@
+----- Pre requisite Security in Docker -----
+- Imagine a host machine with Docker installed. This host runs its own processes, such as the operating system services, the Docker daemon, and an SSH server
+- Now, consider running an Ubuntu container executing a process that sleeps for one hour
+- Unlike virtual machines, containers share the host’s Linux kernel and achieve isolation through namespaces
+- Each container operates within its dedicated namespace, keeping its processes hidden from the host and other containers
+
+For example, when you run the following command to start a container
+# docker run ubuntu sleep 3600
+# ps aux (list process inside container)
+
+- only the sleep process with a process ID of 1 visible inside container
+- However, on the host where processes across all namespaces are managed, the same sleep process appears among many with a different process ID
+  # ps aux
+    USER   PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+    root     1  0.0  0.0   4528   828 ?        Ss   03:06   0:00 sleep 3600
+
+Note:
+- Docker uses namespaces to maintain process isolation. 
+- Although the container’s process starts with PID 1 inside its own namespace, it receives a different PID when viewed on the host system
+
+----- User Privileges and Security -----
+- By default, Docker starts container processes as the root user
+- To improve security, it is best practice to avoid running container processes as the root user. You can change the user at runtime using the --user option
+  # docker run --user=1000 ubuntu sleep 3600
+  # ps aux
+    USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+    1000         1  0.0  0.0  4528  828 ?        Ss   03:06   0:00 sleep 3600
+- Another method to enforce security is by specifying the user in the Docker image during build-time
+  
+  Dockerfile:
+  FROM ubuntu
+  USER 1000
+  
+  Docker Build:
+  # docker build -t my-ubuntu-image .
+  
+  Docker Run:
+  # docker run my-ubuntu-image sleep 3600
+  # ps aux
+  USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+  1000         1  0.0  0.0  4528  828 ?        Ss   03:06   0:00 sleep 3600
+    
+----- Managing Linux Capabilities -----
+- Docker utilizes Linux capabilities to restrict what the container’s root user can do. 
+- Unlike a system's root user, which can perform all actions, the container’s root is limited by a default set of capabilities
+- This prevents containers from performing operations that might compromise the host system or other containers
+- If additional privileges are needed, you can grant them with the --cap-add option
+  # docker run --cap-add=MAC_ADMIN ubuntu
+- Conversely, to reduce privileges further, the "--cap-drop" option can be used
+- In cases where you require a container to run with all privileges, the "--privileged" flag is available, although it should be used with caution
+
+----- Security Context -----
+- In Kubernetes, containers are always encapsulated in pods. You can define security settings either at the pod level, which affects all containers in the pod, or at the container level where the settings apply specifically to one container
+- Note that if the same security configuration is set at both the pod and container levels, the container-specific settings take precedence over the pod-level configurations
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-pod
+spec:
+  containers:
+    - name: ubuntu
+      image: ubuntu
+      command: ["sleep", "3600"]
+      securityContext:
+        runAsUser: 1000
+        capabilities:
+          add: ["MAC_ADMIN"]
+          
+- This configuration instructs Kubernetes to run the container as user ID 1000 and adds the MAC_ADMIN capability. If your goal is to enforce these security settings across all containers within a single pod, you can define the security context at the pod level instead
+- Few More examples 
+  
+  securityContext:
+    fsGroup: 1221
+    runAsGroup: 1221
+    runAsNonRoot: true
+    runAsUser: 1252
+    seLinuxOptions:
+      level: s0
+    seccompProfile:
+      type: RuntimeDefault
+   
+   - fsGroup: 1221 – Sets the file system group for the pod's volumes, ensuring group ownership for permissions
+   - runAsGroup: 1221 – Ensures processes inside the container run with this group ID
+   - runAsNonRoot: true – Prevents running processes as the root user, enhancing security
+   - runAsUser: 1252 – Specifies a non-root user ID for running processes
+   - seLinuxOptions.level: s0 – Defines the SELinux level for applying security constraints
+   - seccompProfile.type: RuntimeDefault – Uses the default seccomp profile, restricting syscalls for additional security
+ 
+  securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: false
+  
+  - allowPrivilegeEscalation: false – Prevents processes inside the container from gaining additional privileges
+  - capabilities.drop: ALL – Removes all Linux capabilities, ensuring minimal privilege access
+  - readOnlyRootFilesystem: false – Allows write operations in the root filesystem

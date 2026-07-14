@@ -1,0 +1,53 @@
+# Inter-Pod Affinity & Anti-Affinity: Controls pod placement based on relationships with other pods, ensuring co-location or separation
+# These affinity rules can be defined using
+  - requiredDuringSchedulingIgnoredDuringExecution (strict enforcement)
+  - preferredDuringSchedulingIgnoredDuringExecution (soft preference)
+  
+----- Topology Key ----- 
+In Kubernetes pod affinity and anti-affinity, the topologyKey field defines the domain within which affinity rules apply. It is used to group nodes based on shared characteristics, such as availability zones or physical locations
+- topology.kubernetes.io/zone → Ensures pods are scheduled within the same availability zone.
+- kubernetes.io/hostname → Ensures pods are scheduled on the same node.
+- Custom labels → You can define your own topology labels on nodes.
+
+----- Pod affinity -----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: affinity-example
+spec:
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+              - key: "app"
+                operator: "In"
+                values: ["frontend"]
+          topologyKey: "topology.kubernetes.io/zone"
+
+
+----- Pod Anti-Affinity -----
+spec:
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: ckaf-kafka
+              release: acp-ckaf-kafka
+          topologyKey: kubernetes.io/hostname
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: anti-affinity-example
+spec:
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+              - key: "app"
+                operator: "In"
+                values: ["backend"]
+          topologyKey: "kubernetes.io/hostname"

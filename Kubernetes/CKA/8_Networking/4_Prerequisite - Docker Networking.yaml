@@ -1,0 +1,108 @@
+We'll begin by focusing on a single Docker host— a server with Docker installed. Assume the host has an Ethernet interface (eth0) with the IP address 192.168.1.10 on the local network
+
+----- Docker Networking Modes -----
+
+When you run a container, Docker provides several networking modes to tailor connectivity to your application's needs
+
+None Network:
+With the "none" network mode, the container is not attached to any network. As a result, it cannot communicate with external systems, nor can external systems reach the container. For example
+
+# docker run --network none nginx
+
+Host Network:
+- In the host network mode, the container shares its host's network stack
+- This means there is no network isolation between the host and the container
+- For instance, if a web application inside the container listens on port 80, that application immediately becomes accessible on port 80 of the host
+- However, running a second container that also attempts to bind to the same port will result in a failure because two processes cannot share the same port on the host
+
+# docker run --network host nginx
+
+Bridge Network:
+- The default Docker networking mode is the bridge network
+- When Docker is installed, it automatically creates an internal private network called "bridge" (visible as "docker0" on the host) with a default subnet (usually 172.17.0.0/16)
+- Each container connected to this network receives a unique IP address from this subnet
+- These containers communicate with each other over the internal bridge network
+
+[root@n18-deployer ~]# docker network list
+NETWORK ID          NAME                DRIVER              SCOPE
+16d2f00f83f5        bridge              bridge              local
+446de932fb95        host                host                local
+d3aa09802cda        none                null                local
+
+- By default, the "docker0" interface is assigned the IP address 172.17.0.1. When a container is launched, Docker creates a new network namespace for it
+
+[root@n18-deployer ~]# ip link show docker0
+4: docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default
+    link/ether 02:42:d9:3f:1d:d5 brd ff:ff:ff:ff:ff:ff
+    
+4: docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default
+    link/ether 02:42:d9:3f:1d:d5 brd ff:ff:ff:ff:ff:ff
+    inet 172.17.0.1/16 scope global docker0
+       valid_lft forever preferred_lft forever
+    inet6 fe80::42:d9ff:fe3f:1dd5/64 scope link
+       valid_lft forever preferred_lft forever
+
+- To list docker network namespace 
+
+[root@n18-deployer ~]# ls -lrt /var/run/docker/netns/
+total 0
+-r--r--r--. 1 root root 0 Feb 18 00:45 default
+-r--r--r--. 1 root root 0 Feb 18 00:46 992169c5792e
+-r--r--r--. 1 root root 0 Feb 18 00:46 a7ed3f297af5
+-r--r--r--. 1 root root 0 Feb 18 00:46 4b42c8f4e858
+-r--r--r--. 1 root root 0 Feb 18 00:46 2d40060ff674
+-r--r--r--. 1 root root 0 Feb 18 00:46 2de308471594
+-r--r--r--. 1 root root 0 Feb 18 00:46 7474a0668c38
+-r--r--r--. 1 root root 0 Feb 18 00:46 4c5aa6b07d5c
+-r--r--r--. 1 root root 0 Mar 24 12:49 a688e3a16e3c
+-r--r--r--. 1 root root 0 Apr 14 08:54 1eade9d55bc3
+
+----- Container Attachment to the Bridge Network -----
+
+- Docker attaches each container to the bridge network by creating a pair of virtual interfaces—essentially a virtual cable with an interface at each end
+- One interface is connected to the host's "docker0" bridge, and the other interface is placed inside the container's network namespace
+- Each time a new container is created, Docker follows these sequential steps
+  1. Creates a new network namespace
+  2. Establishes a pair of virtual interfaces
+  3. Attaches one end to the container’s namespace and the other to the "docker0" bridge
+  4. Assigns an IP address to the container's interface
+- The virtual interface pairs are numbered consistently, with odd and even numbers forming a pair (e.g., 7 and 8, 9 and 10)
+
+----- Port Mapping -----
+
+- Consider a scenario where a container runs an nginx web application that listens on port 80
+- By default, since the container runs in a private network segment, only other containers on the same network or the host can access application endpoints
+- Port mapping (port publishing) in Docker enables external access by mapping a port on the host to a port on the container
+- For example, to map port 8080 on the host to port 80 within the container
+  # docker run -p 8080:80 nginx
+  
+- After setting up port mapping, you can test connectivity as follows 
+  curl http://172.17.0.3:80
+  # Output: curl: (7) Failed to connect... No route to host
+  curl http://192.168.1.10:8080
+  # Output: Welcome to nginx!
+
+- All incoming traffic to port 8080 on the Docker host is forwarded to port 80 in the container
+
+----- How Port Forwarding Works -----
+
+Docker employs IP tables to implement port forwarding. This mechanism adds a Network Address Translation (NAT) rule to translate traffic arriving on a specific host port to the corresponding container port
+
+# iptables \
+  -t nat \
+  -A PREROUTING \
+  -j DNAT \
+  --dport 8080 \
+  --to-destination 80
+
+# iptables -nvL -t nat
+   0     0 DNAT       tcp  --  !docker0 *       0.0.0.0/0            10.93.39.173         tcp dpt:5000 to:172.17.0.2:5000
+
+
+
+
+
+
+
+
+

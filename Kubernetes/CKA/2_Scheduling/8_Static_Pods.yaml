@@ -1,0 +1,33 @@
+- Static pods are created directly by the kubelet without the intervention of the API server or other control plane components using pod definition files 
+- We can configure the kubelet to read the pod definition files from a directory on the server designated to store information about pods ((/etc/kubernetes/manifests)
+- Kubelet
+  - Periodically checks this directory for files reads these files and creates pods on the host
+  - Not only does it create the pod it can ensure that the pod stays alive
+  - If the application crashes, the kubelet attempts to restart it
+  - If we make a change to any of the file within this directory, the kubelet recreates the pod for those changes to take effect
+  - If we remove a file from this directory the pod is deleted automatically
+- It's important to note that only pod-level resources can be created this way. Higher-level abstractions such as ReplicaSets, Deployments, or Services depend on other control plane components (e.g., the replication and deployment controllers) and cannot be managed via the static pod definition files
+- Whenever the kubelet creates a static pod in this configuration, it also creates a mirror object in the kube-apiserver. This mirror object is read-only and can be viewed with kubectl get pods, but you cannot modify or delete it through the API
+
+ExecStart=/usr/local/bin/kubelet \
+  --container-runtime=remote \
+  --container-runtime-endpoint=unix:///var/run/containerd/containerd.sock \
+  --pod-manifest-path=/etc/kubernetes/manifests \
+  --kubeconfig=/var/lib/kubelet/kubeconfig \
+  --network-plugin=cni \
+  --register-node=true \
+  --v=2
+  
+# kubelet.service
+ExecStart=/usr/local/bin/kubelet \
+  --container-runtime=remote \
+  --container-runtime-endpoint=unix:///var/run/containerd/containerd.sock \
+  --config=kubeconfig.yaml \
+  --kubeconfig=/var/lib/kubelet/kubeconfig \
+  --network-plugin=cni \
+  --register-node=true \
+  --v=2
+
+# kubeconfig.yaml
+staticPodPath: /etc/kubernetes/manifests
+

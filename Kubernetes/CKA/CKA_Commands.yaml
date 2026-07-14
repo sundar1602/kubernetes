@@ -1,0 +1,269 @@
+--- Docs ---
+https://gateway-api.sigs.k8s.io/guides/
+https://helm.sh/docs/
+https://kubernetes.io/docs/home/
+
+---- curl ----
+# curl http://web-service-ip:node-port
+# TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+# curl -k https://kubernetes.default/api/v1/secrets -H "Authorization: Bearer ${TOKEN}"
+# curl https://kube-apiserver:6443/api/v1/pods  --key admin.key --cert admin.crt --cacert ca.crt
+
+---- etcdtl ---- 
+# export ETCDCTL_API=3; etcdctl put name john
+# export ETCDCTL_API=3; etcdctl get name 
+# etcdctl version
+
+# ETCDCTL_API=3 etcdctl snapshot save snapshot.db
+# ETCDCTL_API=3 etcdctl snapshot status snapshot.db
+# ETCDCTL_API=3 etcdctl snapshot save snapshot.db \
+--endpoints=https://127.0.0.1:2379 \
+--cacert=/etc/etcd/ca.crt \
+--cert=/etc/etcd/etcd-server.crt \
+--key=/etc/etcd/etcd-server.key
+# ETCDCTL_API=3 etcdctl snapshot restore snapshot.db --data-dir /var/lib/etcd-from-backup
+
+# etcdctl snapshot save /opt/cluster_backup.db > backup.txt 2>&1
+
+--- Other Commands ---
+# service kube-apiserver status
+# systemctl status kube-apiserver
+# sudo journalctl -u kube-apiserver -f 
+
+# openssl x509 -in /var/lib/kubelet/worker-1.crt -text
+# openssl x509 -in /etc/kubernetes/ssl/apiserver.pem -text -noout
+# openssl x509 -noout -text -in /etc/kubernetes/pki/apiserver.crt | grep Validity -A2
+
+---- config ----
+# kubectl config get-clusters 
+# kubectl config use-context cluster3
+# kubectl config set-context --current --namespace=<namespace>
+# alias k='kubectl'
+
+--- Pods ---
+# kubectl create -f pod-definition.yaml
+
+# kubectl run nginx --image=nginx 
+# kubectl run nginx-resolver-cka06-svcn --image=nginx --restart=Never
+# kubectl run dns-test --image=busybox:1.28 --restart=Never -- sleep 3600
+# kubectl run test-nslookup --image=busybox:1.28 --rm -it --restart=Never -- nslookup nginx-resolver-service-cka06-svcn
+# kubectl run -n kube-public --rm  -i test-curl-pod --image=curlimages/curl --restart=Never -- curl -m 2 external-webserver-cka03-s
+
+# kubectl expose pod nginx-resolver-cka06-svcn 
+  --name=nginx-resolver-service-cka06-svcn \
+  --port=80 \
+  --target-port=80 \
+  --type=ClusterIP
+
+# k delete pod x --grace-period 0 --force
+
+# kubectl replace --force -f ./pod.json
+# kubectl replace -f /tmp/kubectl-edit-xxxx.yaml --force
+
+# kubectl get pods --selector tier=front-end
+# kubectl get pod nginx-resolver-cka06-svcn -o wide --no-headers | awk '{print $6}' | tr '.' '-'
+
+# kubectl patch pod mypod --type='merge' -p '{"spec":{"containers":[{"name":"myapp","resources":{"requests":{"cpu":"500m"}, "limits":{"cpu":"1000m"}}}]}}'
+# kubectl get pod mypod -o jsonpath='{.spec.containers[*].resources}'
+
+--- replicaSet ---
+# kubectl create rs nginx-rs --image=nginx --replicas=3 --dry-run=client -o yaml > nginx-rs.yaml
+# kubectl create -f nginx-rs.yaml
+
+# kubectl scale -f replicaset-definition.yml --replicas=6
+# kubectl scale rs nginx --replicas=5
+
+--- Deployment ----
+# kubectl create -f deployment-definition.yml
+# kubectl create deployment --image=nginx nginx --replicas=3
+
+# kubectl scale deployment nginx --replicas=5
+
+# kubectl expose deployment nginx --port=80
+# kubectl expose deployment my-deploy --name=my-service --type=NodePort --port=80 --target-port=8080  --node-port=30080
+
+--- Service ----
+# kubectl create service clusterip my-service --http=80:8080 <port:targetport>
+# kubectl create service nodeport my-service --tcp=80:8080 (default: 30000-32767)
+
+--- Namespaces ----
+# Kubectl create ns my-namespace 
+  
+--- Taints & Tolerations ----
+# kubectl taint nodes node-name key=value:taint-effect
+# kubectl taint nodes node1 app=blue:NoSchedule
+
+- NoSchedule: Pods that do not tolerate the taint will not be scheduled on the node
+- PreferNoSchedule: The scheduler tries to avoid placing non-tolerating pods on the node, but it is not strictly enforced
+- NoExecute: New pods without a matching toleration will not be scheduled, and existing pods will be evicted from the node
+
+--- DeomonSet ----
+# kubectl create -f daemon-set-definition.yaml
+
+---- Logging & Monitoring ----
+# kubectl top node
+# Kubectl top pods 
+# k top pods --containers=true -n paas
+# kubectl logs -f event-simulator-pod
+# kubectl logs -f event-simulator-pod -c event-simulator
+
+--- Rolling Updates & rollbacks ---
+# kubectl set image deployment/myapp-deployment nginx-container=nginx:1.9.1
+# kubectl rollout status deployment/myapp-deployment	
+# kubectl rollout undo deployment/myapp-deployment
+# kubectl rollout history deployment/summarizationengine -n dis-nci
+# kubectl rollout resume deployment/black-cka25-trb 
+# kubectl rollout restart deployment/black-cka25-trb
+
+--- Configmap ----
+# kubectl create configmap app-config --from-literal=APP_COLOR=blue --from-literal=APP_MOD=prod
+# kubectl create configmap my-config --from-literal=key1=value1 --immutable
+# kubectl create configmap app-config --from-file=app_config.properties
+
+--- Secrets ----
+# kubectl create secret generic app-secret --from-literal=DB_Host=mysql
+# kubectl create secret generic app-secret --from-file=app_secret.properties
+# kubectl create secret generic app-secret \
+  --from-literal=DB_Host=mysql \
+  --from-literal=DB_User=root \
+  --from-literal=DB_Password=paswd
+# kubectl create secret docker-registry regcred \
+  --docker-server=private-registry.io \
+  --docker-username=registry-user \
+  --docker-password=registry-password \
+  --docker-email=registry-user@org.com
+
+--- Service Account ---
+# kubectl create serviceaccount dashboard-sa
+# kubectl create token webservice -n dis-nci
+
+--- HPA ---
+# kubectl autoscale deployment my-app --cpu-percent=50 --min=1 --max=10
+
+--- Cluster Maintenance ----
+# kubectl drain node-1
+# kubectl drain node-1 --ignore-daemonsets
+# kubectl drain node01 --ignore-daemonsets --force
+# kubectl uncordon node-1
+# kubectl cordon node-1
+
+--- Cluster Upgrade ----
+# kubectl drain node-1
+# sudo apt-get update && sudo apt-get install -y kubelet='1.32.x-*' kubectl='1.32.x-*'
+# sudo systemctl daemon-reload
+# sudo systemctl restart kubelet
+# kubectl cordon node-1
+
+----kubeadm - Controlplane upgrade ----
+# kubeadm upgrade plan
+
+# apt-cache show kubeadm
+# apt-get install kubeadm=1.32.5-1.1
+# apt-get upgrade -y kubeadm=1.32.5-1.1
+
+# kubeadm upgrade apply v1.32.5
+
+# apt-get install kubectl=1.32.5-1.1 kubelet=1.32.5-1.1
+# apt-get upgrade  kubectl=1.32.5-1.1 kubelet=1.32.5-1.1
+
+---- Kubeadm - worker node upgrade -----
+First ssh to the worker node 
+# apt-get install kubeadm=1.32.5-1.1
+# kubeadm upgrade node 
+
+# apt-get install kubelet=1.32.5-1.1
+
+---- kubeadm - Cluster Node Join -----
+# kubeadm token create --print-join-command
+# ssh to node 1 & run the output of first command 
+
+
+--- RBAC ---
+# kubectl create serviceaccount deploy-cka20-arch -n kube-system
+# kubectl create clusterrole deploy-role-cka20-arch --verb=get --resource=deployments.apps
+# kubectl create clusterrolebinding deploy-role-binding-cka20-arch \
+  --clusterrole=deploy-role-cka20-arch \
+  --serviceaccount=default:deploy-cka20-arch
+
+# kubectl create role my-role --verb=get,list --resource=pods
+# kubectl create rolebinding my-rolebinding --role=my-role --user=my-user
+
+# kubectl auth can-i create deployments
+
+--- Certificate API ---
+# kubectl certificate approve jane
+
+---- Priority Class ----
+# kubectl create priorityclass high-priority --value=1000000 --description="high priority"
+# kubectl get pods -o custom-columns="NAME:.metadata.name,PRIORITY:.spec.priorityClassName"
+
+--- Cronjobs & Jobs ---
+# kubectl create cronjob my-cron --schedule="*/5 * * * *" --image=busybox -- /bin/sh -c "echo 'Hello, Kubernetes!'"
+# kubectl create job my-job --image=busybox -- /bin/sh -c "echo 'Run once'"
+
+--- Kubectl proxy ---
+# kubectl proxy --port=8001
+
+--- Networking Commands ----
+# ip link
+# ip addr
+# ip addr add 192.168.1.10/24 dev eth0
+# ip route
+# ip route add 192.168.1.0/24 via 192.168.2.1
+# cat /proc/sys/net/ipv4/ip_forward
+# echo 1 > /proc/sys/net/ipv4/ip_forward (Enable IP forwarding temporarily)
+# arp
+# netstat -plnt
+# iptables -t nat -A POSTROUTING -s 192.168.15.0/24 -j MASQUERADE
+# iptables -t nat -A PREROUTING --dport 80 --to-destination 192.168.15.2:80 -j DNAT
+
+--- Ingress ----
+# kubectl create ingress <ingress-name> --rule="host/path=service:port"
+# kubectl create ingress ingress-pay -n critical-space --rule="/pay=pay-service:8282"
+# kubectl create ingress ingress-test --rule="wear.my-online-store.com/wear*=wear-service:80"
+
+--- Advance Commands ----
+# kubectl get nodes -o custom-columns=NODE:.metadata.name,CPU:.status.capacity.cpu
+# kubectl get pods -o custom-columns=NAME:.metadata.name,"VERSION":.metadata.labels.version -n paas
+# kubectl get pods --all-namespaces -o custom-columns="NAMESPACE:.metadata.namespace,POD:.metadata.name,CONTAINER:.spec.containers[*].name,CPU_REQUEST:.spec.containers[*].resources.requests.cpu,MEMORY_REQUEST:.spec.containers[*].resources.requests.memory,CPU_LIMIT:.spec.containers[*].resources.limits.cpu,MEMORY_LIMIT:.spec.containers[*].resources.limits.memory"
+
+# kubectl top pod -A --sort-by=cpu | awk 'NR==2 {print $2","$1}' > high_cpu_pod.txt
+# kubectl top nodes --sort-by=memory
+
+--- helm Commands ----
+
+--- kustomize Commands ----
+# kustomize build k8s/ 
+# kubectl kustomize k8s/
+
+# kustomize build k8s/ | kubectl apply -f -
+# kubectl apply -k k8s/
+# kubectl kustomize prod | kubectl diff -f -
+# kubectl kustomize /opt/course/17/operator/prod | kubectl apply -f -
+
+# kustomize build k8s/ | kubectl delete -f -
+# kubectl delete -k k8s/
+
+--- Others ---
+#!/bin/bash
+
+--- Create Command ---
+
+Create:
+  clusterrole           Create a cluster role
+  clusterrolebinding    Create a cluster role binding for a particular cluster role
+  configmap             Create a config map from a local file, directory or literal value
+  cronjob               Create a cron job with the specified name
+  deployment            Create a deployment with the specified name
+  ingress               Create an ingress with the specified name
+  job                   Create a job with the specified name
+  namespace             Create a namespace with the specified name
+  poddisruptionbudget   Create a pod disruption budget with the specified name
+  priorityclass         Create a priority class with the specified name
+  quota                 Create a quota with the specified name
+  role                  Create a role with single rule
+  rolebinding           Create a role binding for a particular role or cluster role
+  secret                Create a secret using a specified subcommand
+  service               Create a service using a specified subcommand
+  serviceaccount        Create a service account with the specified name
+  token                 Request a service account token

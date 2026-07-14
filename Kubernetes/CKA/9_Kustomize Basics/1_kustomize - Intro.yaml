@@ -1,0 +1,208 @@
+Kustomize provides an elegant solution by introducing two key components
+- Base configuration 
+- Overlays
+
+----- Base Configuration -----
+The Base configuration contains resources common to all environments. It represents default values that every environment uses unless explicitly overridden. For example, consider the following base NGINX deployment with one replica by default
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: nginx
+  template:
+    metadata:
+      labels:
+        component: nginx
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+          
+----- Overlays -----
+- Overlays allow customization of the base configuration for each environment. Each overlay—whether for development, staging, or production—defines changes specific to that environment
+- In a development overlay, the default configuration might remain unchanged, while staging and production overlays could modify the replica count to suit their requirements
+
+----- Recommended Folder Structure -----
+
+k8s/
+├── base/
+│   ├── kustomization.yaml
+│   ├── nginx-depl.yaml
+│   ├── service.yaml
+│   └── redis-depl.yaml
+└── overlays/
+    ├── dev/
+    │   ├── kustomization.yaml
+    │   └── config-map.yaml
+    ├── stg/
+    │   ├── kustomization.yaml
+    │   └── config-map.yaml
+    └── prod/
+        ├── kustomization.yaml
+        └── config-map.yaml
+        
+In this structure, the base directory holds the common configuration, while the overlays directory contains subdirectories for each environment with their respective configuration adjustments
+
+----- How Kustomize Works -----
+
+- Kustomize takes the Base configuration and the overlays to produce a final, environment-specific Kubernetes manifest that you can apply to your cluster
+-  One major benefit is that Kustomize is built into kubectl, eliminating the need for additional installation (though you can opt to install a newer version if desired)
+- Unlike templating systems such as Helm, Kustomize operates directly on standard YAML files—no templating language to learn. This results in configuration files that are simple, easy to validate, and maintain
+
+----- Structure of kustomization.yaml -----
+
+- The kustomization.yaml file acts as the entry point, directing Kustomize to your Kubernetes configurations and specifying the required customizations
+- Assume you have a directory named "K8s" that contains two YAML files one for an "nginx deployment" and another for an "nginx service". Kustomize does not process every file by default; it only considers files listed in the kustomization.yaml, which you must create manually
+- The kustomization.yaml file has two main sections
+  - Kubernetes Resources: A list of resource files that Kustomize should manage.
+  - Customizations/Transformations: Definitions for transformations to apply to these resources
+  
+# Kubernetes resources to be managed by Kustomize
+resources:
+  - nginx-deployment.yaml
+  - nginx-service.yaml
+
+# Customizations to be applied to all resources
+commonLabels:
+  company: KodeKloud
+
+- The "resources" section tells Kustomize which YAML files to include
+- while the "commonLabels" section adds a consistent label (key company, value KodeKloud) to all the resources
+- Kustomize supports various other complex transformations beyond adding labels
+
+----- Generating the Final Configuration -----
+
+Navigate to directory K8/ and run the below command 
+
+# kustomize build k8s/
+
+This command processes the specified resources and applies the defined customizations, outputting the final configuration to your terminal. An example output may look like this
+
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    company: KodeKloud
+  name: nginx-loadbalancer-service
+spec:
+  ports:
+    - port: 80
+      protocol: TCP
+      targetPort: 3000
+  selector:
+    company: KodeKloud
+    component: nginx
+  type: LoadBalancer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    company: KodeKloud
+  name: nginx-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      company: KodeKloud
+      component: nginx
+  template:
+    metadata:
+      labels:
+        company: KodeKloud
+        component: nginx
+    spec:
+      containers:
+        - image: nginx
+          name: nginx
+
+The transformation process integrates the "company: KodeKloud" label into both the nginx service and deployment configurations
+
+----- Deployment Considerations -----
+
+While Kustomize outputs the fully rendered configurations to the terminal, it does not deploy the resources directly. To deploy the rendered configuration to your Kubernetes cluster, you can pipe the output to the kubectl apply command. For example
+
+$ kustomize build k8s/ | kubectl apply -f -
+
+----- Deploying Configurations Natively with kubectl -----
+
+Alternatively, you can accomplish the same deployment natively with kubectl using the -k flag. This flag tells kubectl to locate and process the kustomization.yaml file in the specified directory
+
+$ kubectl apply -k k8s/
+
+----- Deleting Configurations -----
+
+Removing resources deployed via Kustomize is almost identical to applying them. You simply replace the word apply with delete
+
+$ kustomize build k8s/ | kubectl delete -f -
+$ kubectl delete -k k8s/
+
+----- Kustomize ApiVersion Kind -----
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - nginx-depl.yaml
+  - nginx-service.yaml
+commonLabels:
+  company: KodeKloud
+  
+----- Managing Directories -----
+
+You can create a root kustomization.yaml file in your "k8s" directory that lists every resource by its relative path
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Kubernetes resources to be managed by Kustomize
+resources:
+  - api/api-depl.yaml
+  - api/api-service.yaml
+  - db/db-depl.yaml
+  - db/db-service.yaml
+  
+# kustomize build k8s/ | kubectl apply -f -
+# kubectl apply -k k8s/
+
+A modular strategy with separate kustomization.yaml files in each subdirectory helps to keep the configuration clean and maintainable
+- Imagine expanding your project to include additional components, such as a cache and Kafka. Your root kustomization.yaml file might then list resources from API, database, cache, and Kafka directories as follows
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Kubernetes resources to be managed by Kustomize
+resources:
+  - api/api-depl.yaml
+  - api/api-service.yaml
+  - db/db-depl.yaml
+  - db/db-service.yaml
+  - cache/redis-depl.yaml
+  - cache/redis-service.yaml
+  - cache/redis-config.yaml
+  - kafka/kafka-depl.yaml
+  - kafka/kafka-service.yaml
+  - kafka/kafka-config.yaml
+  
+This file can quickly become cluttered and hard to maintain. A better solution is to add a separate kustomization.yaml file within each subdirectory. For example, in the "db" directory, the kustomization.yaml might look like this
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - db-depl.yaml
+  - db-service.yaml
+  
+Similarly, you should create kustomization.yaml files in the "api", "cache", and "kafka" directories. Then, update your root kustomization.yaml file to only reference these subdirectories
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - api/
+  - db/
+  - cache/
+  - kafka/
+
+# kustomize build k8s/ | kubectl apply -f -
+# kubectl apply -k k8s/

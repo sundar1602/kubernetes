@@ -1,0 +1,48 @@
+- Components allow you to define a reusable block of configuration logic that can be included in multiple overlays
+- This approach is particularly beneficial when an application supports optional features that should only be enabled in certain overlays instead of globally. By centralizing feature-specific configurations—such as Kubernetes resources, patches, config maps, and secrets—you reduce duplication and prevent configuration drift
+
+Consider below example An application that can be deployed in three variations - development, premium, and self-hosted. The Base configuration holds common settings, while each variation is represented by its own overlay folder. Suppose the application has two optional features
+- Caching: Only the premium and self-hosted versions require caching, which involves deploying a Redis instance along with its configurations and secrets.
+- External Database: A PostgreSQL database is enabled only for the development and premium versions
+
+Including the caching configuration directly in the Base would apply it to all overlays unintentionally, and duplicating the configuration across multiple overlays is error-prone. Components allow you to write the configuration once and reuse it across the specific overlays where it's needed
+
+----- Organizing Components -----
+
+k8s/
+├── base/
+│   ├── kustomization.yaml
+│   └── api-depl.yaml
+├── components/
+│   ├── caching/
+│   │   ├── kustomization.yaml
+│   │   ├── deployment-patch.yaml
+│   │   └── redis-depl.yaml
+│   └── db/
+│       ├── kustomization.yaml
+│       ├── deployment-patch.yaml
+│       └── postgres-depl.yaml
+└── overlays/
+    ├── dev/
+    │   └── kustomization.yaml
+    ├── premium/
+    │   └── kustomization.yaml
+    └── standalone/
+        └── kustomization.yaml
+
+In this setup
+- Base contains shared configurations.
+- Overlays (dev, premium, standalone) inherit from the Base.
+- Components store isolated configurations for individual features, such as caching and external database (db). Each component directory includes all the necessary Kubernetes resources to enable the feature
+
+Once organized into components, overlays simply import the desired component by referencing its path within the kustomization configuration. This method minimizes duplication and streamlines updates across all relevant overlays
+
+----- Overlay Configuration -----
+To integrate the database component into an overlay—such as the development overlay—the overlay’s kustomization.yaml file should reference both the Base configuration and the specific component
+
+bases:
+  - ../../base
+components:
+  - ../../components/db
+  
+By listing the component path under the components section, the overlay effortlessly incorporates the external database feature without duplicating any configuration

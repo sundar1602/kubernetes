@@ -1,0 +1,55 @@
+- Projected volumes allow multiple volume sources (like ConfigMaps, Secrets, Downward API, and ServiceAccount tokens) to be combined into a single volume mount within a pod
+- Key Features of Projected Volumes:
+  Allows multiple sources to be projected into a single directory.
+  Supports sources like:
+  - ConfigMaps (configuration data)
+  - Secrets (sensitive information)
+  - Downward API (metadata like pod name, namespace)
+  - ServiceAccount token (for authentication)
+
+Helps avoid clutter by merging these resources in one location. 
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: projected-volume-example
+spec:
+  containers:
+    - name: myapp
+      image: myapp:v1
+      volumeMounts:
+        - name: projected-volume
+          mountPath: /etc/projected
+  volumes:
+    - name: projected-volume
+      projected:
+        sources:
+          - configMap:
+              name: my-config
+          - secret:
+              name: my-secret
+          - downwardAPI:
+              items:
+                - path: "pod_name"
+                  fieldRef:
+                    fieldPath: metadata.name
+                    
+
+ - name: kube-api-access-s4ft9
+    projected:
+      defaultMode: 420
+      sources:
+      - serviceAccountToken:
+          expirationSeconds: 3607
+          path: token
+      - configMap:
+          name: kube-root-ca.crt
+          items:
+          - key: ca.crt
+            path: ca.crt
+      - downwardAPI:
+          items:
+          - fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+            path: namespace

@@ -1,0 +1,90 @@
+- Instead of hard-coding environment variables in each pod definition, ConfigMaps allow you to centrally manage key–value pairs, making your Kubernetes configurations easier to maintain and scale
+- By leveraging ConfigMaps, you can separate configuration details from container images, reducing duplication and simplifying updates across multiple pods
+
+----- Using Environment Variables in a Pod -----
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-webapp-color
+spec:
+  containers:
+    - name: simple-webapp-color
+      image: simple-webapp-color
+      ports:
+        - containerPort: 80
+  env:
+    - name: APP_COLOR
+      value: blue
+    - name: APP_MODE
+      value: prod
+
+----- Centralizing Configuration with ConfigMaps -----
+
+Modify the pod definition to use the "envFrom" property
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-webapp-color
+spec:
+  containers:
+    - name: simple-webapp-color
+      image: simple-webapp-color
+      ports:
+        - containerPort: 80
+  envFrom:
+    - configMapRef:
+        name: app-color
+
+Assume that the ConfigMap (named app-color) holds the following key–value pairs
+APP_COLOR: blue
+APP_MODE: prod
+
+----- Creating ConfigMaps -----
+
+Imperative Approach
+# kubectl create configmap app-config --from-literal=APP_COLOR=blue --from-literal=APP_MOD=prod
+# kubectl create configmap app-config --from-file=app_config.properties
+
+Declarative Approach
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_COLOR: blue
+  APP_MODE: prod
+
+# kubectl create -f config-map.yaml
+
+For larger deployments, consider organizing multiple ConfigMaps by logical grouping, such as for your application, MySQL, and Redis. Naming ConfigMaps appropriately is essential because you will reference these names when associating them with pods
+
+----- Viewing ConfigMaps -----
+
+# kubectl get configmaps
+# kubectl describe configmaps
+
+----- Injecting a ConfigMap into a Pod -----
+
+Using "envFrom" to inject multiple environment variables at once
+
+envFrom:
+  - configMapRef:
+      name: app-config
+
+Using "valueFrom" inject a single environment variable
+
+env:
+  - name: APP_COLOR
+    valueFrom:
+      configMapKeyRef:
+        name: app-config
+        key: APP_COLOR
+        
+mount the entire ConfigMap as a volume
+
+volumes:
+  - name: app-config-volume
+    configMap:
+      name: app-config

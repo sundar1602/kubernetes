@@ -1,0 +1,102 @@
+Containers are optimized to run a single task or process. Once the task completes, the container stops because its lifecycle is tied directly to the process running inside it
+# docker run ubuntu
+# docker ps
+# docker ps -a
+
+----- Default Commands in Docker Images -----
+
+Dockerfile of Nginx 
+# Install Nginx.
+RUN \
+    add-apt-repository -y ppa:nginx/stable && \
+    apt-get update && \
+    apt-get install -y nginx && \
+    rm -rf /var/lib/apt/lists/* && \
+    echo "\ndaemon off;" >> /etc/nginx/nginx.conf && \
+    chown -R www-data:www-data /var/lib/nginx
+
+# Define mountable directories.
+VOLUME ["/etc/nginx/sites-enabled", "/etc/nginx/certs", "/etc/nginx/conf"]
+
+# Define working directory.
+WORKDIR /etc/nginx
+
+# Define default command.
+CMD ["nginx"]
+
+----- Overriding the Default Command -----
+
+# docker run ubuntu sleep 5 <In this scenario, the container executes sleep 5, waits for five seconds, and then exits>
+
+To permanently change the behavior of the image so that it always runs sleep 5
+
+FROM ubuntu
+CMD ["sleep", "5"]
+
+# docker build -t ubuntu-sleeper .
+# docker run ubuntu-sleeper
+
+----- Configuring ENTRYPOINT for Runtime Arguments -----
+
+FROM ubuntu
+ENTRYPOINT ["sleep"]
+CMD ["5"]
+
+# docker build -t ubuntu-sleeper .
+# docker run ubuntu-sleeper
+# docker run ubuntu-sleeper 10 <This command runs sleep 10>
+
+- With CMD alone, runtime arguments replace the default command
+- With ENTRYPOINT, runtime arguments are appended to the specified executable, allowing you to override just the parameters
+
+----- Overriding ENTRYPOINT at Runtime -----
+
+FROM ubuntu
+ENTRYPOINT ["sleep"]
+CMD ["5"]
+
+docker run ubuntu-sleeper
+# sleep: missing operand
+# Try 'sleep --help' for more information
+
+# docker run --entrypoint sleep2.0 ubuntu-sleeper 10 
+
+This command starts the container with sleep2.0 10 (provided that sleep2.0 is a valid command)
+
+----- Overriding Default Behavior with Arguments in K8s -----
+- Any argument provided in the Docker run command correlates with the "args" property in the pod definition file (formatted as an array)
+- The Dockerfile for the "ubuntu-sleeper" image is defined with both an ENTRYPOINT and a CMD
+  FROM Ubuntu
+  ENTRYPOINT ["sleep"]
+  CMD ["5"]
+- ENTRYPOINT -  instruction specifies the command to run when the container starts
+  CMD - instruction provides default parameters for that command
+- By specifying the args field in the pod definition file, the CMD instruction is overridden, which effectively changes the sleep duration from 5 to 10 seconds
+  
+  apiVersion: v1
+  kind: Pod
+  metadata:
+  name: ubuntu-sleeper-pod
+  spec:
+  containers:
+  - name: ubuntu-sleeper
+    image: ubuntu-sleeper
+    args: ["10"]
+    
+----- Overriding the ENTRYPOINT in K8s -----
+- In Docker, you would use the --entrypoint option in the docker run command. In Kubernetes, this is achieved by providing the command field in the pod definition
+- Here, the command field corresponds to the Dockerfile’s ENTRYPOINT, while the args field continues to override the CMD instruction
+  
+  # docker run --name ubuntu-sleeper --entrypoint sleep2.0 ubuntu-sleeper 10
+  apiVersion: v1
+  kind: Pod
+  metadata:
+  name: ubuntu-sleeper-pod
+  spec:
+  containers:
+    - name: ubuntu-sleeper
+      image: ubuntu-sleeper
+      command: ["sleep2.0"]
+      args: ["10"]
+
+- Remember that specifying the command in a pod definition replaces the Dockerfile's ENTRYPOINT entirely, while the args field only overrides the default parameters defined by CMD

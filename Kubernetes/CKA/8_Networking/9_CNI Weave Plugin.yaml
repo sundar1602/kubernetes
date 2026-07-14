@@ -1,0 +1,51 @@
+----- How Weave Works -----
+
+- The Weave CNI plugin deploys an "agent" on each Kubernetes node
+- These agents exchange information about nodes, networks, and pods to maintain a complete topology of the cluster
+- Each node runs a "Weave bridge", allowing dynamic IP address assignment
+- Weave ensures that each pod has the correct route through its assigned agent
+- When sending a packet to a pod on another node, Weave intercepts, encapsulates, and routes it using updated source and destination details
+- At the destination node, the corresponding Weave agent decapsulates the packet and delivers it to the intended pod
+
+https://yuminlee2.medium.com/kubernetes-weave-net-cni-plugin-810849203c73
+
+----- Deploying Weave on a Kubernetes Cluster -----
+
+# kubectl apply -f "https://cloud.weave.works/k8s/net?k8s-version=$(kubectl version | base64 | tr -d '\n')"
+  serviceaccount/weave-net created
+  clusterrole.rbac.authorization.k8s.io/weave-net created
+  clusterrolebinding.rbac.authorization.k8s.io/weave-net created
+  role.rbac.authorization.k8s.io/weave-net created
+  rolebinding.rbac.authorization.k8s.io/weave-net created
+  daemonset.extensions/weave-net created
+  
+----- ipam weave -----
+
+We have below question related to IPAM ??
+ - How the Virtual Bridge Network in the nodes assign IP Subnet ??
+ - How are the pods assigned an IP address ??
+ - Where the information is stored and who is responsible for ensuring there are no duplicate IP is assigned ??
+
+Kubernetes assigns IPs to pods through Container Network Interface (CNI) plugins, ensuring proper network segmentation and connectivity.
+
+Key Points:
+- Kubernetes differentiates node IPs (managed externally) and pod IPs (handled via CNI)
+- CNI plugins are responsible for IP assignment and routing, ensuring unique IP allocation
+- Manual IP Management involves storing assigned IPs in a file and using scripts for configuration
+- Built-in IPAM Plugins (like host-local) automate IP allocation, reducing custom code
+- The CNI configuration file defines networking details, including subnets and routing
+- Weaveworks IPAM:
+  - Allocates an IP range of 10.32.0.0/12 for the entire cluster
+  - Distributes IPs equally among nodes
+  - Supports additional configuration options for subnet management
+  
+----- Weaveworks IP Address Allocation in Kubernetes -----
+
+Weaveworks assigns a cluster-wide IP range (e.g., 10.32.0.0/12) and divides it among the nodes. Each node receives a portion of this range, and as pods are scheduled, they are assigned IPs from the node's allocated block.
+
+Example Allocation:
+Node 1: 10.32.1.0/24
+Node 2: 10.32.2.0/24
+Node 3: 10.32.3.0/24
+
+Pods on Node 1 will receive IPs like 10.32.1.1, 10.32.1.2, etc. If Node 1 runs out of IPs, it will request a new block, such as 10.32.4.0/24. This dynamic allocation ensures efficient IP usage and scalability

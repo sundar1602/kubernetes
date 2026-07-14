@@ -1,0 +1,6 @@
+- We we've talked about creating a CRD and a custom controller that has the logic to work with that CRD. And currently, these are separate entities and we have to manually create the CRD and the resources using those CRD And then we deploy the controller as a part or a deployment. 
+- However, these two entities can be packaged together to be deployed as a single entity using the "Operator Framework"
+- So by deploying the "flight-operator", it internally creates the customer resource definition and the resources, and also deploys the custom controller as a deployment
+- The operator framework not only streamlines resource deployment but also simplifies ongoing management tasks such as application updates, backups, and recovery (Ex - etcd operator)
+- "Kubernetes operators" handle tasks that would typically require manual intervention by system administrators. These tasks include application installation, routine maintenance, backup operations, disaster recovery through data restoration, and troubleshooting
+- For a comprehensive list of available operators, visit the Operator Hub (https://operatorhub.io/) . Many popular applications—such as etcd, MySQL, Prometheus, Grafana, Argo CD, and Istio—have dedicated operators with detailed installation instructions accessible via an install button

@@ -1,0 +1,22 @@
+----- OS Upgrade -----
+
+Step 1: Draining a node 
+Draining involves gracefully terminating the pods running on that node so they are recreated on other nodes. At the same time, draining marks the node as unschedulable (cordoned), preventing new pods from being scheduled on it until explicitly allowed
+
+# kubectl drain node-1
+# kubectl drain node-1 --ignore-daemonsets
+# kubectl drain node01 --ignore-daemonsets --force
+
+- To successfully drain the node, use the --ignore-daemonsets flag, which bypasses eviction of DaemonSet-managed pods
+- --force to 
+
+Step 2: Reboot after OS upgrade and uncordon 
+- After the node's workloads have been safely relocated, you can reboot the node. When it comes back online, it remains unschedulable until you uncordon it, allowing new pods to be scheduled
+- It is important to note that pods moved to other nodes do not automatically revert to the original node after uncordoning. If they were deleted or if new pods have been scheduled across the cluster, Kubernetes maintains the current distribution
+
+# kubectl uncordon node-1
+
+Step 3: Other Options (cordon)
+Kubernetes provides the cordon command. Unlike drain, cordon only marks a node as unschedulable without terminating or relocating the currently running pods. This ensures that no new pods will be scheduled on the node
+
+# kubectl cordon node-1

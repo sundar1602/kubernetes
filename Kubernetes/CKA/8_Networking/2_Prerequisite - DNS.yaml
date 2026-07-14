@@ -1,0 +1,50 @@
+/etc/hosts: file is a local mapping of IP addresses to hostnames on a Unix-like operating system. It acts as a shortcut for name resolution before the system queries DNS
+/etc/resolv.conf: file is used by Linux and Unix-like systems to configure DNS resolution. It specifies the nameservers that the system should use to translate domain names into IP addresses
+/etc/nsswitch.conf: file is used by Unix-like systems to configure the Name Service Switch (NSS), which determines how system services perform name resolution for various queries, such as looking up usernames, hostnames, or group information
+
+[root@ncs-n18-control-01 ~]# cat /etc/hosts
+100.77.212.176 bcmt-registry.bcmt
+100.77.212.176 bcmt-registry
+
+[root@ncs-n18-control-01 ~]# cat /etc/resolv.conf
+search bcmt cluster.local # <Defines domain suffixes to append when resolving short hostnames>
+
+nameserver 100.77.212.175 # <Specifies the DNS server IP addresses>
+nameserver 100.77.212.181
+nameserver 100.77.212.178 
+options ndots:3 timeout:1 rotate attempts:1 # <Allows fine-tuned DNS behaviors, like timeouts and retries>
+
+# If a domain name has 3 or more dots, Kubernetes treats it as a fully qualified domain name (FQDN) and queries the DNS server directly
+
+[root@ncs-n18-control-01 ~]# cat /etc/nsswitch.conf
+# In order of likelihood of use to accelerate lookup.
+passwd:      files sss systemd
+shadow:     files sss
+group:       files sss systemd
+hosts:      files dns myhostname # <Defines name resolution order (e.g., local files first, then DNS)>
+services:   files sss
+netgroup:   sss
+automount:  files sss
+
+aliases:    files
+ethers:     files
+gshadow:    files
+networks:   files dns
+protocols:  files
+publickey:  files
+rpc:        files
+
+www.drive.google.com 
+ - . (root)
+ - .com, google (Top Level Domain)
+ - www.drive (Subdomain)
+
+nsloopup www.drive.google.com  --> Org DNS --> Root DNS --> .com DNS --> Google DNS -->
+
+DNS Record Types:
+- "A" record IPv4 address to hostname mapping  
+- "AAAA" record IPV6 address to  hostname mapping  
+- "CNAME" record name to name mapping
+
+- "nslookup" and "dig"- command does not consider /etc/hosts entries and only queries the configured DNS server
+- The default port on which DNS server listens is "53"

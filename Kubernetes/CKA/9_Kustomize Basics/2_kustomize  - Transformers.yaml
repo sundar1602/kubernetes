@@ -1,0 +1,30 @@
+# Common Label Transformation
+commonLabels:
+  org: KodeKloud
+  
+# Name Prefix/Suffix Transformation
+namePrefix: KodeKloud-
+nameSuffix: -dev
+
+# Namespace transformers 
+namespace: my-namespace
+
+# Common Annotations Transformation
+commonAnnotations:
+  branch: master
+  
+# Changing the Image Name
+images:
+  - name: nginx
+    newName: haproxy
+
+# Changing the Image Tag
+images:
+  - name: nginx
+    newTag: 2.4
+
+# Combining Image Name and Tag Updates
+images:
+  - name: nginx
+    newName: haproxy
+    newTag: 2.4

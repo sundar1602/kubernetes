@@ -1,0 +1,16 @@
+- Container Storage Interface (CSI): 
+  provides a standardized way to integrate various storage solutions with container orchestrators, eliminating the need for bespoke, embedded storage code within the core of these systems
+- Container Runtime Interface (CRI):
+  A standard that enables orchestration tools like Kubernetes to communicate with different container runtimes seamlessly
+- Container Networking Interface (CNI): 
+  Was introduced to facilitate the integration of diverse networking solutions. CNI allows networking vendors to build plugins that adhere to standardized specifications, ensuring smooth operation within Kubernetes environments
+
+The Container Storage Interface (CSI) empowers developers to create custom drivers for various storage systems
+Cloud: AWS EBS, Azure Disk, Google Persistent Disk
+Enterprise: NetApp, Dell EMC, Nutanix, HPE, Hitachi, Pure Storage
+
+----- CSI Workflow ------
+- When a pod needs storage, the container orchestrator makes a "create volume" RPC call
+- The CSI storage driver provisions the volume on the vendor’s system
+- Similarly, volumes are deleted using "delete volume" RPCs when no longer needed
+- The CSI specification outlines the required parameters, expected responses, and error codes for these operations, ensuring consistency and interoperability across different storage solutions

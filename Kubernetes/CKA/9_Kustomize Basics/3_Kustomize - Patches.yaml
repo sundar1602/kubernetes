@@ -1,0 +1,244 @@
+## Different Patching type in K8s ###
+- JSON 6902 Patch
+- strategic merge patches
+
+JSON 6902 Patch
+- Uses JSON Patch format (RFC 6902)
+- Specifies operations (add, remove, replace, etc.) on specific fields
+- Requires a target resource definition
+- Best for precise modifications to specific fields
+
+patchesJson6902:
+  - target:
+      kind: Deployment
+      name: my-app
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 5
+
+Strategic Merge Patch
+- Uses Kubernetes' built-in strategic merge patching
+- Allows partial resource definitions with only modified fields
+- Best for modifying multiple fields without specifying exact paths
+
+patchesStrategicMerge:
+  - |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: my-app
+    spec:
+      replicas: 5
+
+----- Patch Parameters -----
+When creating a patch, you must specify three key parameters
+
+1. Operation Type:
+   This parameter defines the type of change to perform. The primary operations include
+   - add: Adds an element to a list (e.g., adding a container to a Deployment’s container list).
+   - remove: Deletes an element from the configuration (e.g., removing a container or label).
+   - replace: Substitutes an existing value with a new one (e.g., updating a Deployment's replica count from 5 to 10).
+2. Target:
+   The target parameter specifies which Kubernetes resource or resources will be patched. You can match resources based on properties such as kind, version, name, namespace, label selectors, or annotation selectors. Multiple properties can be combined to precisely target the intended objects.
+3. Value:
+   For add or replace operations, this parameter defines the value to be added or used as a replacement. The remove operation does not require a value since it deletes the specified element
+
+----- Patch Examples -----
+
+1. deployment name from "api-deployment" to "web-deployment"
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: web-deployment
+
+2. Replacing the Replica Count
+
+patches:
+- target:
+    kind: Deployment
+    name: api-deployment
+  patch: |-
+    - op: replace
+      path: /spec/replicas
+      value: 5
+      
+customization:
+  patches:
+    - patch: |-
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: api-deployment
+        spec:
+          replicas: 5 
+
+3. Separate File Patching
+
+patches:
+  - path: replica-patch.yaml
+    target:
+      kind: Deployment
+      name: nginx-deployment
+      
+In replica-patch.yaml you can list all the necessary modifications for your deployment
+
+patches:
+  - replica-patch.yaml
+  
+----- Patching Dictionary Examples -----
+
+1. Updating a Key 
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: replace
+        path: /spec/template/metadata/labels/component
+        value: web
+        
+patches:
+  - label-patch.yaml
+  
+# label-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    metadata:
+      labels:
+        component: web
+
+2. Adding a New Key 
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/org
+        value: KodeKloud
+
+patches:
+  - label-patch.yaml
+  
+# label-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    metadata:
+      labels:
+        org: kodekloud
+  
+
+3. Removing a Key 
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/labels/org
+
+patches:
+  - label-patch.yaml
+
+# label-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    metadata:
+      labels:
+        org: null < to remove the key >
+        
+----- Patching List Examples -----
+
+1. Replacing a Container 
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0 <Ensure you use the correct index when working with lists in your YAML configurations>
+        value:
+          name: haproxy
+          image: haproxy
+
+# label-patch.yaml       
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    spec:
+      containers:
+        - name: nginx
+          image: haproxy
+
+2. Adding an Item to a List
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/-
+        value:
+          name: haproxy
+          image: haproxy
+          
+# label-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    spec:
+      containers:
+        - name: haproxy
+          image: haproxy
+          
+3. Deleting an Item from a List
+
+patches:
+  - target:
+      kind: Deployment
+      name: api-deployment
+    patch: |-
+      - op: remove
+        path: /spec/template/spec/containers/1
+
+# label-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+spec:
+  template:
+    spec:
+      containers:
+        - $patch: delete
+          name: database
+          

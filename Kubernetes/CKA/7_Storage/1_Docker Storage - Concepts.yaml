@@ -1,0 +1,71 @@
+Here, we focus on two core components within Docker storage
+- Storage Drivers: These manage the read/write operations to containers
+- Volume Driver Plugins: These help in managing persistent data across container lifecycles
+
+----- Storage in Docker -----
+
+Docker employs various storage mechanisms to efficiently manage containers and images. Here’s a concise breakdown:
+
+Folder Structure:
+Docker creates directories under `/var/lib/docker`, including
+- overlay2 (stores layered file system data),
+- containers (holds runtime container data),
+- images (stores image files),
+- volumes (manages persistent storage).
+
+Image Layers & Caching:
+- Docker images consist of multiple immutable layers.
+- Each instruction in a Dockerfile creates a new layer.
+- Each layer stores only the changes made in the previous one, Docker caches them for reuse in similar images to build fast
+
+Writable Container Layer & Copy-On-Write:
+- Containers get an additional writable layer upon execution.
+- Docker’s copy-on-write mechanism ensures original image layers remain unchanged.
+
+Persistent Storage: Volumes & Bind Mounts:
+- Volumes (`docker volume create data_volume`) are managed by Docker and stored in `/var/lib/docker/volumes`.
+- Bind mounts (`-v /data/mysql:/var/lib/mysql`) directly reference host directories
+- The `--mount` option provides a structured alternative
+  # docker run --mount type=bind,source=/data/mysql,target=/var/lib/mysql mysql
+
+Storage Drivers:
+Docker employs different storage drivers, such as
+- AUFS (common on Ubuntu),
+- Overlay & Overlay2 (efficient layered file system),
+- Device Mapper (used in CentOS),
+- BTRFS, ZFS (advanced storage capabilities)
+
+These storage solutions optimize container performance, data persistence, and efficient image management 
+
+----- Docker Volume Drivers Plugins & Persistent Storage -----
+
+Storage Drivers vs. Volume Drivers:
+- Storage drivers handle image layers and container storage
+- Volume drivers manage persistent data storage separately
+- Docker volumes are not controlled by storage drivers but by volume driver plugins
+
+Default Volume Management:
+- Docker uses the local volume driver by default
+- Volumes are stored in `/var/lib/docker/volumes`
+
+Third-Party Volume Drivers:
+- Plugins enable volume creation on external storage solutions:
+  - Cloud-based: Azure File Storage, Google Compute Disks, AWS EBS
+  - Enterprise-grade: NetApp, ClusterFS, VMware vSphere
+  - Flexible multi-provider: Rex Ray supports AWS EBS, S3, OpenStack Cinder
+
+Selecting a Volume Driver Plugin:
+- Consider storage infrastructure needs when choosing a driver
+- Rex Ray offers broad compatibility across multiple storage providers
+
+Example: Using Rex Ray with Docker
+Provision a volume on AWS EBS via Rex Ray
+
+```bash
+docker run -it \
+  --name mysql \
+  --volume-driver rexray/ebs \
+  --mount src=ebs-vol,target=/var/lib/mysql \
+  mysql
+```
+This ensures persistent storage even if the container exits

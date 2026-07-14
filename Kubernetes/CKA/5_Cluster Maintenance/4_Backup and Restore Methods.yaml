@@ -1,0 +1,56 @@
+1. Declarative File Backup
+   Storing your configuration files in a version-controlled repository (such as GitHub) ensures you can quickly restore and redeploy your applications if needed
+   
+   # kubectl apply -f pod-definition.yml
+   
+2. Imperative Backup 
+   
+   # kubectl get all --all-namespaces -o yaml > all-deploy-services.yaml
+   
+   - This command generates a comprehensive YAML snapshot of pods, deployments, services, and other resources. 
+   - To simplify and automate this process in production, consider using tools like Velero
+
+3. ETCD Backup 
+   
+   ExecStart=/usr/local/bin/etcd \\
+   --name ${ETCD_NAME} \\
+   --cert-file=/etc/etcd/kubernetes.pem \\
+   --key-file=/etc/etcd/kubernetes-key.pem \\
+   --peer-cert-file=/etc/etcd/kubernetes.pem \\
+   --peer-key-file=/etc/etcd/kubernetes-key.pem \\
+   --trusted-ca-file=/etc/etcd/ca.pem \\
+   --peer-trusted-ca-file=/etc/etcd/ca.pem \\
+   --client-cert-auth \\
+   --initial-advertise-peer-urls https://${INTERNAL_IP}:2380 \\
+   --listen-peer-urls https://${INTERNAL_IP}:2380 \\
+   --advertise-client-urls https://${INTERNAL_IP}:2379 \\
+   --initial-cluster etcd-cluster-0 \\
+   --initial-cluster-token etcd-cluster-0 \\
+   --initial-cluster controller-0=https://${CONTROLLER0_IP}:2379 \\
+   --initial-cluster-state new \\
+   --data-dir=/var/lib/etcd 
+   
+   Create Snapshot 
+   # ETCDCTL_API=3 etcdctl snapshot save snapshot.db
+   
+   check the snapshot status
+   # ETCDCTL_API=3 etcdctl snapshot status snapshot.db
+   
+   For an authenticated backup
+   ETCDCTL_API=3 etcdctl snapshot save snapshot.db \
+   --endpoints=https://127.0.0.1:2379 \
+   --cacert=/etc/etcd/ca.crt \
+   --cert=/etc/etcd/etcd-server.crt \
+   --key=/etc/etcd/etcd-server.key
+   
+4. ETCD restore 
+   
+   - Stop the Kubernetes API Server
+   - Restore the Snapshot:  Restore the snapshot to a new data directory (e.g., /var/lib/etcd-from-backup)
+     # ETCDCTL_API=3 etcdctl snapshot restore snapshot.db --data-dir /var/lib/etcd-from-backup
+   - Update etcd Configuration: Modify your etcd configuration file to point to the new data directory
+   - Restart Services: Reload the system daemon, restart the etcd service, and finally restart the Kubernetes API server
+     # systemctl daemon-reload
+     # systemctl restart etcd
+
+ETCD Backup& restore - https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/#backing-up-an-etcd-cluster

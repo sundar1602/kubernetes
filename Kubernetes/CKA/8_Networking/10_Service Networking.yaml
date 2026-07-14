@@ -1,0 +1,54 @@
+----- Types of Services -----
+- ClusterIP Services: By default, when a service is created, it is accessible to all pods in the cluster, regardless of the node they run on. This default service type, called ClusterIP, is ideal for applications meant strictly for internal access. For example, if your orange pod hosts a database, a ClusterIP service ensures internal connectivity
+- NodePort Services: When you need a service to be accessible from outside the cluster, such as when a purple pod hosts a web application, you use a NodePort service. This service still receives an internal cluster IP for intra-cluster communication, but it also exposes the application on a specific port on every node. This allows external users or applications to reach the service without direct access to individual pod IPs
+
+----- How Kubernetes Manages Service Networking -----
+Start with a clean three-node Kubernetes cluster (no pods or services).
+
+Each node runs a Kubelet, which:
+- Communicates with the Kube API Server
+- Creates pods and invokes the CNI plugin for networking
+Each node also runs a Kube Proxy, which:
+- Monitors cluster changes via the API Server
+- Sets up forwarding rules for services
+- Pods have dedicated network interfaces
+- Services are virtual constructs that span the entire cluster
+When a service is created:
+- Kubernetes assigns it an IP from the --service-cluster-ip-range
+- Kube Proxy configures forwarding rules for routing traffic to backend pods
+When traffic is sent to a service IP:
+- Kube Proxy forwards it to an appropriate backend pod
+- Kube Proxy rules are dynamically updated with service changes
+Proxy modes supported by Kube Proxy include:
+- User space
+- iptables (default)
+- IPVS
+
+Here’s an example command to start the kube-proxy with a specific proxy mode:
+# kube-proxy --proxy-mode [userspace | iptables | ipvs]
+
+----- Practical Example: Service IP Assignment and Traffic Forwarding -----
+
+- A pod named "db" is running on node-1 with IP 10.244.1.2.
+- A ClusterIP service named "db-service" is created to expose the pod within the cluster.
+- Kubernetes assigns the service an IP (e.g., 10.103.132.104) from the service cluster IP range
+
+  # kubectl get pods -o wide
+  → db pod has IP 10.244.1.2 on node-1
+
+  # kubectl get service
+  → db-service has ClusterIP 10.103.132.104 on port 3306/TCP
+
+- The default service IP range might be 10.0.0.0/24, but it can be configured (e.g., --service-cluster-ip-range=10.96.0.0/12)
+- Pod IPs come from a different range, such as 10.244.0.0/16
+- It is crucial that service and pod IP ranges do not overlap
+- When "db-service" is created:
+  kube-proxy establishes corresponding iptables rules so that traffic arriving at the service IP on port 3306 is redirected to the pod’s IP on the same port
+  
+  #iptables -L -t nat | grep db-service
+   KUBE-SVC-XA5OGUC7YRHOS3PU  tcp  --  anywhere  10.103.132.104  /* default/db-service: cluster IP */ tcp dpt:3306
+   DNAT                      tcp  --  anywhere  anywhere  /* default/db-service: */ tcp to:10.244.1.2:3306
+   KUBE-SEP-JBWCWHHQM57V2WN7  all  --  anywhere  anywhere  /* default/db-service: */
+   
+- This DNAT (Destination Network Address Translation) rule ensures that any traffic to the service IP (10.103.132.104) on port 3306 is redirected to the pod’s IP (10.244.1.2)
+- Similarly, a "NodePort service" would have iptables rules that forward traffic arriving on a designated port on every node to the appropriate backend pods

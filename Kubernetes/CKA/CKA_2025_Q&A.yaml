@@ -1,0 +1,429 @@
+1. An NGINX Deploy named nginx-static is Running in the nginx-static NS. It is configured using a CfgMap named nginx- config. Update the nginx-config CfgMap to allow only TLSv1.3 connections.re-create, restart, or scale resources as necessary. 
+By using command to test the changes: 
+[candidate@cka2025] $ curl --tls-max 1.2 https://web.k8s.local
+As TLSV1.2 should not be allowed anymore, the command should fail
+
+Ans: Update the ConfigMap and restart the deployment. Also set "immutable: true" in the metadata
+
+2. Migrate an existing web application from Ingress to Gateway API. We must maintain HTTPSaccess. A GatewayClass named nginx is installed in the cluster.
+- First, create a Gateway named web-gateway with hostname gateway.web.k8s.local that maintains the existing TLS and listener configuration from the existing ingress resource named web.
+- Next, create an HTTPRoute named web-route with hostname gateway.web.k8s.local that maintains the existing routing rules from the current Ingress resource named web.
+- You can test your Gateway API configuration with the following command: [candidate@cka2025] $ curl https://gateway.web.k8s.local Finally, delete the existing Ingress resource named web
+
+
+apiVersion: gateway.networking.k8s.io/v1 
+kind: Gateway 
+metadata:
+  name: web-gateway 
+  namespace: default
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: gateway.web.k8s.local
+    tls:
+      certificateRefs:
+      - kind: Secret
+        name: web-tls
+      
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web-route
+  namespace: default
+spec:
+  parentRefs:
+  - name: web-gateway
+  hostnames:
+  - "gateway.web.k8s.local"
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: "/"
+    backendRefs:
+    - name: web-service
+      port: 80
+      
+3. Create a new HorizontalPodAutoscaler (HPA) named apache-server in the autoscale namespace. This HPA must target the existing Deployment called apache-server in the autoscale namespace. Set the HPA 
+- To target for 50% CPU usage per Pod.
+- Configure hpa to have at min 1 Pod and no more than 4 Pods[max]
+- Also, we have to set the downscale stabilization window to 30 seconds
+
+# kubectl autoscale deployment -n autoscale apache-server --cpu-percent=50 --min=1 --max=4 
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: apache-server
+  namespace: autoscale
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: apache-server
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 30
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 30
+      
+4. Create a new Ingress resource echo in echo-sound namespace Exposing Service echoserver-service on http://example.org/echo using Service port 8080 The availability of Service echoserver-service can be checked
+using the following command, which should return 200:
+[candidate@cka2025] $ curl -o /dev/null -s -w "%{http_code)\n" http://example.org/echo
+
+# kubectl create ingress echo -n echo-sound --rule="example.org/echo*=echoserver-service:8080"
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: echo
+  namespace: echo-sound
+spec:
+  rules:
+  - host: example.org
+    http:
+      paths:
+      - backend:
+          service:
+            name: echoserver-service
+            port:
+              number: 8080
+        path: /echo
+        pathType: Prefix
+
+# curl -o /dev/null -s -w "%{http_code}\n" -H "Host: example.org" http://${NODE_IP}:{$NODE_PORT}
+        
+5.  Install and configure a Container Network Interface (CNI) of your choice that meets the specified requirements. Choose one of the following CNI options: 
+- Flannel (v0.26.1) using the manifest: [kube-flannel.yml]
+(https://github.com/flannel-io/flannel/releases/download/v0.26.1/kube-flannel.yml)
+
+- Calico (v3.28.2) using the manifest: [tigera-operator.yaml]
+(https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml)
+Ensure the selected CNI is properly installed and configured in the Kubernetes cluster.
+
+# kubectl apply -f https://github.com/flannel-io/flannel/releases/download/v0.26.1/kube-flannel.yml
+
+Update the kube-flannel-cfg configMap in kube-flannel namespace with proper network cidr and restart pods 
+
+# kubectl run test1 --image-busybox --restart=Never -- sleep 3600
+# kubectl run test2 --image-busybox --restart=Never -- sleep 3600
+# kubectl exec test1 -- ping -c 4 <test2 IP>
+
+6. Install and configure a Container Network Interface (CNI) of your choice that meets the specified requirements. Choose one of the following CNI option:
+- Flannel using the manifest →
+https://github.com/flannel-io/flannel/releases/download/v0.26.1/kube-flannel.yml
+Calico using the manifest →
+https://raw.githubusercontent.com/projectcalico/calico/v3.29.2/manifests/tigera-operator.yaml
+Ensure the selected CNI is properly installed and configured in the Kubernetes cluster.
+The CNI you choose must:
+Let Pods communicate with each other Support Network Policy enforcement
+Install from manifest files (do not use Helm)
+
+--- Cleanup ----
+# k get pods -A | grep -E 'Calico|canal|Flannel|weave|cni'
+# k delete ds canal -n kube-system 
+# k delete deploy calico-kube-controller -n kube-system
+# sudo rm -rf /etc/cni/net.d/*
+
+--- Installation ---
+# kubectl replace -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.2/manifests/tigera-operator.yaml
+# wget https://raw.githubusercontent.com/projectcalico/calico/v3.29.2/manifests/custom-resources.yaml
+
+In custom-resources.ymal update "bgp: Disabled" and cidr (As per pod CIDR) and the apply 
+# kubectl apply -f custom-resources.yaml 
+
+7. Install Argo CD in cluster:
+- Add the official Argo CD Helm repository with the name argo.
+- The Argo CD CRDs have already been pre-installed in the cluster
+- Generate a helm template of the Argo CD Helm chart version 7.7.3 for the argocd NS and save to /argo-helm.yaml. Configure the chart to not install CRDs.
+- Install Argo CD using Helm with release name argocd using the same version as above and configuration as used in the template 7.7.3.
+- Install it in the argocd ns and configure it to not install CRDs.
+- You do not need to configure access to the Argo CD server UI.
+
+# helm repo add argo https://argoproj.github.io/argo-helm 
+# helm repo list 
+# helm repo update
+# k create ns argocd
+# helm template argocd argo/argo-cd --namespace argocd --version 7.7.3 --set crds.install=false > /argo-helm.yaml
+# helm install argocd argo/argo-cd --namespace argocd --version 7.7.3 --set crds.install=false
+# k get pods -n argocd
+
+8. Create a new PriorityClass named high-priority for user- workloads with a value that is one less than the highest existing user-defined priority class value. Patch the existing Deployment busybox-logger running in the priority namespace to use the high-priority priority class. Ensure that the busybox-logger Deployment rolls out successfully with the new priority class set. It is expected that Pods from other Deployments running in the priority namespace are evicted. Do not modify other Deployments running in the priority namespace.
+Failure to do so may result in a reduced score.
+
+# k get pc 
+
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-priority
+value: 7999
+globalDefault: false
+description: "This priority class should be used for XYZ service pods only."
+
+# kubectl create priorityclass high-priority --value=1000000 --description="high priority"
+
+9. Reconfigure the existing Deployment front-end in namespace sp-culator to expose port 80/tcp of the existing container nginx. Create a new Service named front-end-svc exposing the container port 80/tcp. Configure the new Service to also expose the individual pods via & NodePort
+
+- Update the containerport in deployment 
+ports:
+- containerPort: 80
+
+- Create a nodeport service 
+apiVersion: v1
+kind: Service
+metadata:
+  name: front-end-svc
+  namespace: sp-culator
+spec:
+  selector:
+    app: front-end
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 80
+    nodePort: 30080
+  type: NodePort
+
+# k expose deploy front-end -n sp-culator --name=front-end-svc --type=NodePort --port=80 --target-port=80  --node-port=30080
+
+10.Create a new StorageClass named low-latency that uses the existing provisioner rancher.io/local-path. 
+2 Set the VolumeBindingMode to WaitForFirstConsumer. (Mandatory or the score will be reduced).3 Make the newly created StorageClass (low-latency) the default StorageClass in the cluster. 4 Do NOT modify any existing Deployments or PersistentVolumeClaims. (If modified, the score will be
+reduced)
+
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: low-latency
+provisioner: rancher.io/local-path
+volumeBindingMode: WaitForFirstConsumer
+storageClassName: low-latency
+
+# kubectl apply -f low-latency-sc.yaml
+# kubectl patch storageclass low-latency -p '{"metadata": {"annotations": {"storageclass.kubernetes.io/is-default-class": "true"}}}'
+
+11. Update the existing Deployment synergy-deployment, adding a co-located container named sidecar using the busybox:stable image to the existing Pod. The new co-located container has to run the following command - /bin/sh -c "tail -n+l-f /var/log/synergy-deployment.log"
+Use a Volume mounted at /var/log to make the log file synergy- deployment.log available to the co located container.
+Do not modify the specification of the existing container other than adding the required.
+Hint: Use a shared volume to expose the log file between the main application container and the sidecar
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synergy-deployment
+  namespace: default  # Adjust if necessary
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: synergy
+  template:
+    metadata:
+      labels:
+        app: synergy
+    spec:
+      containers:
+      - name: main-container
+        image: your-main-image  # Leave unchanged
+        volumeMounts:
+        - name: log-volume
+          mountPath: /var/log
+      - name: sidecar
+        image: busybox:stable
+        command: ["/bin/sh", "-c", "tail -n+l -f /var/log/synergy-deployment.log"]
+        volumeMounts:
+        - name: log-volume
+          mountPath: /var/log
+      volumes:
+      - name: log-volume
+        emptyDir: {}  # Shared volume between containers
+
+12.  Verify the cert-manager application which has been deployed in the cluster.
+Create a list of all cert-manager Custom Resource Definitions (CRDs) and save it to ~/resources.yaml.
+make sure kubectl's default output format and use kubectl to list CRD's Do not set an output format.Failure to do so will result in a reduced score.
+Using kubectl, extract the documentation for the subject specification field of the Certificate Custom Resource and save it to ~/subject.yaml.
+You may use any output format that kubecl supports
+
+# kubectl get crd | grep cert-manager > ~/resources.yaml
+# kubectl explain certificate.spec.subject > ~/subject.yaml
+# kubectl get crd | grep cert-manager | awk '{print $1}' | xargs -I{} kubectl get crd {} -o yaml 
+# kubectl get crd | grep cert-manager | awk '{print $1}' | xargs kubectl get crd > ~/resources.yaml
+
+
+13. A user accidentally deleted the MariaDB Deployment in the mariadb namespace,which was configured with persistent storage.Your responsibility is to re-establish the Deployment while ensuring data is preserved by reusing the available PersistentVolume.
+Task:
+A PersistentVolume already exists and is retained for reuse. only one pv exist.
+Create a PersistentVolumeClaim (PVC) named mariadb in the mariadb NS with the spec: Access mode ReadWriteOnce and Storage 250Mi
+Edit the MariaDB Deploy file located at ~/mariadb-deploy.yaml to use PVC created in the previous step.
+Apply the updated Deployment file to the cluster.
+Ensure the MariaDB Deployment is running and Stable
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mariadb
+  namespace: mariadb
+spec:
+  volumeName: orange-pv-cka07-str # name of the PV 
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 250Mi
+
+
+# kubectl apply -f mariadb-pvc.yaml
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mariadb
+  namespace: mariadb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mariadb
+  template:
+    metadata:
+      labels:
+        app: mariadb
+    spec:
+      containers:
+      - name: mariadb
+        image: mariadb
+        volumeMounts:
+        - name: mariadb-storage
+          mountPath: /var/lib/mysql
+      volumes:
+      - name: mariadb-storage
+        persistentVolumeClaim:
+          claimName: mariadb  ## updated pvc 
+
+kubectl apply -f ~/mariadb-deploy.yaml
+
+# kubectl get pods -n mariadb
+# kubectl get pvc -n mariadb
+# kubectl describe pod <mariadb-pod-name> -n mariadb
+
+14. A WordPress application with 3 replicas in the relative-fawn namespace consists of: cpu 1 memory 2015360ki
+Adjust all Pod resource requests as follows:
+Divide node resources evenly across all 3 pods.
+Give each Pod a fair share of CPU and memory.
+Add enough overhead to keep the node stable.
+Use the exact same requests for both containers and init containers.
+You are not required to change any resource limits.
+It may help to temporarily scale the WordPress Deployment to 0 replicas while updating the resource requests.
+After updates, confirm:
+* WordPress keeps 3 replicas.
+* All Pods are running and ready.
+
+# kubectl describe node | grep -A5 "Capacity"
+
+Calculation Breakdown: 
+Reserve Overhead:
+Let's reserve about 15% for node/system overhead:
+CPU overhead: 1 * 0.15 0.15 Reserve 0.15 cores
+Memory overhead: 2015360 * 0.15 = 302304Ki→ Reserve ~300000Ki
+
+Usable for Pods:
+CPU: 1 - 0.15 = 0.85 cores 
+Memory: 2015360Ki - 300000Ki = 1715360Ki
+
+Divide by 3 Pods:
+CPU per Pod: 0.85 / 3≈ 0.283 → round to 250m (conservative & stable) 
+Memory per Pod: 1715360 / 3≈ 571786Ki → round to 570000Ki
+
+Output:
+Memory 500Mi for each pod Overhead 10%- 176
+limit for memory is 600Mi
+CPU 250m for each pod Overhead 10%- 87m limit for cpu is 300m
+
+15. Prepare a Linux system for Kubernetes. Docker is already installed, but you need to configure it for kubeadm. Task
+Complete these tasks to prepare the system for Kubernetes :
+Set up cri-dockerd:
+Install the Debian package ~/cri-dockerd_0.3.9.3-0.ubuntu-jammy_amd64.deb
+Debian packages are installed using dpkg.
+Enable and start the cri-docker service
+Configure these system parameters:
+Set net.bridge.bridge-nf-call-iptables to 1
+Set net.ipv6.conf.all.forwarding to 1
+Set net.ipv4.ip_forward to 1
+Set net.netfilter.nf_conntrack_max to 131072
+
+# sudo dpkg -i ~/cri-dockerd_0.3.9.3-0.ubuntu-jammy_amd64.deb
+# sudo systemctl enable --now cri-docker.service 
+# sudo systemctl status cri-docker.service 
+# Create a file /etc/sysct.d/cka-sysctl.conf with below content 
+  net.bridge.bridge-nf-call-iptables=1
+  net.ipv6.conf.all.forwarding=1
+  net.ipv4.ip_forward=1
+  net.netfilter.nf_conntrack_max=131072
+# sudo sysctl --system 
+
+Verify: 
+# sysctl net.bridge.bridge-nf-call-iptables
+# sysctl net.ipv6.conf.all.forwarding
+# sysctl net.ipv4.ip_forward
+# sysctl  net.netfilter.nf_conntrack_max
+
+16. There are 2 deployments, Frontend and Backend
+Frontend will be in frontend namespace and Backend will be in backend namespace. Task:
+Create a network policy to have interaction between frontend and backend deployment. The network policy has to be least permissive.
+
+Network Policy for Frontend Namespace:
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-access
+  namespace: frontend
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+    - namespaceSelector:
+        matchLabels:
+          name: backend
+    ports:
+    - protocol: TCP
+      port: 80
+
+Network Policy for Backend Namespace:
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-access
+  namespace: backend
+spec:
+  podSelector:
+    matchLabels:
+      app: backend
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: frontend
+    - namespaceSelector:
+        matchLabels:
+          name: frontend
+    ports:
+    - protocol: TCP
+      port: 8080
+

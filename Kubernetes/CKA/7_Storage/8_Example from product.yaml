@@ -1,0 +1,143 @@
+[root@ncs-n18-control-01 ~]# kubectl get sc
+NAME                            PROVISIONER                     RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+csi-nfs-sc                      nfs.csi.k8s.io                  Delete          Immediate              true                   111d
+local-storage                   kubernetes.io/no-provisioner    Delete          WaitForFirstConsumer   false                  221d
+rook-ceph-block-rep (default)   rook-ceph.rbd.csi.ceph.com      Delete          Immediate              true                   221d
+rook-cephfs                     rook-ceph.cephfs.csi.ceph.com   Delete          Immediate              true                   221d
+
+[root@ncs-n18-control-01 ~]# kubectl get sc rook-ceph-block-rep -o yaml
+allowVolumeExpansion: true
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+  creationTimestamp: "2024-09-23T01:41:17Z"
+  name: rook-ceph-block-rep
+  resourceVersion: "20304"
+  uid: 6bc45c59-a9cd-4aeb-9640-f81c07ed3bee
+mountOptions:
+- discard
+parameters:
+  clusterID: rook-ceph
+  csi.storage.k8s.io/controller-expand-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/controller-expand-secret-namespace: rook-ceph
+  csi.storage.k8s.io/fstype: ext4
+  csi.storage.k8s.io/node-stage-secret-name: rook-csi-rbd-node
+  csi.storage.k8s.io/node-stage-secret-namespace: rook-ceph
+  csi.storage.k8s.io/provisioner-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/provisioner-secret-namespace: rook-ceph
+  imageFeatures: layering
+  imageFormat: "2"
+  pool: csireplpool
+provisioner: rook-ceph.rbd.csi.ceph.com
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+
+[root@ncs-n18-control-01 ~]# kubectl get pv pvc-a3f020c3-b6e6-4c34-bd8f-f543b3d70c65 -o yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  annotations:
+    pv.kubernetes.io/provisioned-by: rook-ceph.rbd.csi.ceph.com
+    volume.kubernetes.io/provisioner-deletion-secret-name: rook-csi-rbd-provisioner
+    volume.kubernetes.io/provisioner-deletion-secret-namespace: rook-ceph
+  creationTimestamp: "2025-01-16T10:45:26Z"
+  finalizers:
+  - external-provisioner.volume.kubernetes.io/finalizer
+  - kubernetes.io/pv-protection
+  name: pvc-a3f020c3-b6e6-4c34-bd8f-f543b3d70c65
+  resourceVersion: "73769514"
+  uid: 90350079-a8d0-49de-9025-94d468836c3e
+spec:
+  accessModes:
+  - ReadWriteOnce
+  capacity:
+    storage: 1Gi
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: ws-std-universes-storage-webservice-0
+    namespace: dis-nci
+    resourceVersion: "73769334"
+    uid: a3f020c3-b6e6-4c34-bd8f-f543b3d70c65
+  csi:
+    controllerExpandSecretRef:
+      name: rook-csi-rbd-provisioner
+      namespace: rook-ceph
+    driver: rook-ceph.rbd.csi.ceph.com
+    fsType: ext4
+    nodeStageSecretRef:
+      name: rook-csi-rbd-node
+      namespace: rook-ceph
+    volumeAttributes:
+      clusterID: rook-ceph
+      imageFeatures: layering
+      imageFormat: "2"
+      imageName: csi-vol-879fc89f-d484-49b1-a02b-4771bd62e17c
+      journalPool: csireplpool
+      pool: csireplpool
+      storage.kubernetes.io/csiProvisionerIdentity: 1736507617833-8081-rook-ceph.rbd.csi.ceph.com
+    volumeHandle: 0001-0009-rook-ceph-0000000000000002-879fc89f-d484-49b1-a02b-4771bd62e17c
+  mountOptions:
+  - discard
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: rook-ceph-block-rep
+  volumeMode: Filesystem
+status:
+  phase: Bound
+  
+[root@ncs-n18-control-01 ~]# kubectl get pvc ws-std-universes-storage-webservice-0 -n dis-nci -o yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  annotations:
+    pv.kubernetes.io/bind-completed: "yes"
+    pv.kubernetes.io/bound-by-controller: "yes"
+    volume.beta.kubernetes.io/storage-provisioner: rook-ceph.rbd.csi.ceph.com
+    volume.kubernetes.io/storage-provisioner: rook-ceph.rbd.csi.ceph.com
+  creationTimestamp: "2025-01-16T10:45:26Z"
+  finalizers:
+  - kubernetes.io/pvc-protection
+  labels:
+    app: webservice
+    release: webservice
+  name: ws-std-universes-storage-webservice-0
+  namespace: dis-nci
+  resourceVersion: "73769522"
+  uid: a3f020c3-b6e6-4c34-bd8f-f543b3d70c65
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: rook-ceph-block-rep
+  volumeMode: Filesystem
+  volumeName: pvc-a3f020c3-b6e6-4c34-bd8f-f543b3d70c65
+status:
+  accessModes:
+  - ReadWriteOnce
+  capacity:
+    storage: 1Gi
+  phase: Bound
+
+----- Volumes & VolumeMounts in Pod -----
+volumes:
+  - name: ws-std-universes-storage
+    persistentVolumeClaim:
+      claimName: ws-std-universes-storage-webservice-0
+
+volumeMounts:
+    - mountPath: /opt/nsn/ngdb/tomcat/lib/std-universes
+      name: ws-std-universes-storage
+
+volumes:
+  - emptyDir: {}
+    name: tmp-volume
+    
+volumeMounts:
+    - mountPath: /tmp
+      name: tmp-volume
+      
+      

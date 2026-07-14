@@ -1,0 +1,116 @@
+----- Traffic Flow -----
+There are two main types of network traffic involved
+Ingress traffic: Incoming traffic. For example, user requests arriving at the web server on port 80
+Egress traffic: Outgoing traffic. For example, requests sent from the web server to the API server
+
+----- Network Security in Kubernetes -----
+- In a Kubernetes cluster, nodes host pods and services, each assigned a unique IP address
+- A crucial capability of Kubernetes is that pods can communicate with one another without extra configuration
+- Typically, all pods reside in a virtual private network (VPN) that spans the entire cluster, allowing them to interact using pod IPs, pod names, or configured services
+- By default, Kubernetes employs an "all-allow" rule permitting any pod to communicate with every other pod or service within the cluster.
+
+----- Restricting Communication with Network Policies -----
+- If your security requirements dictate that the front-end web server should not communicate directly with the database server, you can enforce this by implementing a network policy
+- For example, you might create a policy that only permits the API server to interact with the database server
+- A network policy in Kubernetes is defined as an object, which you attach to one or more pods using labels and selectors
+- In this scenario, the policy would only allow ingress traffic from the API pod on port 3306 while blocking all other sources from accessing the database pod
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      role: db
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          name: api-pod
+    ports:
+    - protocol: TCP
+      port: 3306
+
+In this configuration
+- The podSelector targets the database pod through its label.
+- The policyTypes field specifies that only ingress traffic is affected.
+- The ingress rule allows traffic specifically from pods with the label name api-pod on TCP port 3306
+
+# kubectl create -f db-policy.yaml
+
+Note:
+- Network policies are enforced by the cluster's networking solution. 
+- While solutions like Kube-router, Calico, Romana, and Weave Net support network policies, Flannel does not enforce them
+
+Blocking All Ingress Traffic to the Database Pod
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      role: db
+  policyTypes:
+  - Ingress
+
+- If no ingress rules are specified, Kubernetes treats the policy as a complete block for incoming traffic
+
+Allowing Ingress Traffic from the API Pod and backup server with IP 192.168.5.10
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      role: db
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          name: api-pod
+      namespaceSelector:
+        matchLabels:
+          name: prod
+    - ipBlock:
+        cidr: 192.168.5.10/32
+    ports:
+    - protocol: TCP
+      port: 3306
+    
+Configuring Egress Traffic to external server from database pod 
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      role: db
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          name: api-pod
+      namespaceSelector:
+        matchLabels:
+          name: prod
+  ports:
+  - protocol: TCP
+    port: 3306
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 192.168.5.10/32
+    ports:
+    - protocol: TCP
+      port: 80

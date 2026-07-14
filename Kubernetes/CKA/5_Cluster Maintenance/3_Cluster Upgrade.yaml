@@ -1,0 +1,97 @@
+1. Here, we will explain the upgrade process focusing on the core control plane components, while keeping external dependencies like ETCD and CoreDNS aside
+2. It is important to note that not all components are required to run on the same version
+3. Although different components can operate on varying release versions, the Kube API Server remains the primary control plane component that all others communicate with. Consequently, no component should ever run on a version higher than the API Server
+4. For Example 
+   - The controller manager and scheduler may be one version lower than the API Server.
+   - The Kubelet and Kube Proxy components may be two versions lower than the API Server
+5. The Kube Control utility is an exception and may run on a version that is higher, lower, or the same as the API Server. This flexibility supports live, rolling upgrades where components can be upgraded individually
+
+----- When to Upgrade -----
+- Suppose you're running Kubernetes 1.10, and new releases 1.11 and 1.12 are available
+- Kubernetes officially supports up to the "three" most recent minor versions
+- With 1.12 as the latest, the supported versions are 1.12, 1.11, and 1.10. When version 1.13 is released, only 1.13, 1.12, and 1.11 will be supported. It is advisable to upgrade your cluster to the next release before support for your current version is dropped
+- An effective upgrade strategy is to upgrade one minor version at a time (e.g., upgrade from 1.10 to 1.11, then from 1.11 to 1.12, and finally from 1.12 to 1.13) rather than attempting a large jump between versions
+
+----- Upgrade Process Overview -----
+Consider a production cluster with master and worker nodes running version 1.10. The upgrade process generally involves two major steps
+- Upgrading the master nodes
+- Upgrading the worker nodes
+
+There are several strategies for worker node upgrade 
+- Upgrade all worker nodes simultaneously (which may result in downtime).
+- Upgrade one worker node at a time, allowing workloads to be shifted and ensuring continuous service
+- Add new nodes with the updated software version, migrate workloads to these new nodes, and then decommission the older nodes
+
+----- Upgrading with kubeadm -----
+
+Step 1: kubeadm upgrade plan
+
+This command provides useful information such as
+- The current cluster version
+- The version of the kubeadm tool
+- The latest stable version of Kubernetes
+- A list of control plane components along with their current versions and the target upgrade versions
+
+# kubeadm upgrade plan
+[upgrade] Running pre-flight checks:
+[upgrade] Making sure the cluster is healthy:
+[upgrade] Config: Making sure the configuration is correct:
+[upgrade] Fetching available versions to upgrade to:
+[upgrade/versions] Cluster version: v1.11.1
+[upgrade/versions] Kubernetes version: v1.11.8
+[upgrade/versions] Latest stable version: v1.11.3
+
+
+Components that must be upgraded manually after you have
+upgraded the control plane with `kubeadm upgrade apply`:
+
+
+COMPONENT         CURRENT       AVAILABLE
+Kubelet           v1.11.1      v1.11.3
+
+
+Upgrade to the latest stable version:
+
+
+COMPONENT         CURRENT       AVAILABLE
+API Server        v1.11.8      v1.11.3
+Controller Manager v1.11.8      v1.11.3
+Scheduler         v1.11.8      v1.11.3
+Kube Proxy        v1.11.8      v1.11.3
+Etcd              v3.1.8       N/A
+
+
+You can now apply the upgrade by executing the following command:
+
+Note: 
+- kubeadm does not manage kubelet upgrades, you need to do it manually 
+- kubeadm tool itself should be upgraded before initiating the cluster upgrade
+
+Step 2: Upgrade the kubeadm tool
+
+# apt-get upgrade -y kubeadm=1.12.0-00
+
+Step 3: Upgrade the cluster using the command provided by the upgrade plan 
+
+# kubeadm upgrade apply v1.12.0
+  Output:
+  [upgrade/successful] SUCCESS! Your cluster was upgraded to "v1.12.0". Enjoy!
+  [upgrade/kubelet] Now that your control plane is upgraded, please proceed with upgrading your kubelets if you haven't already done so. 
+  
+Step 4: Upgrade the kubelet & Kubectl by using your package manager and then restart the kubelet services
+
+Step 5: Upgrading Worker Nodes (one at a time)
+- Drain one worker node to ensure the applications remain available on other nodes
+  # kubectl drain node-1
+- upgrade the kubeadm and kubelet packages on the worker node using the same process as with the master node and restart kubelet service
+- Mark the node schedulable 
+  # kubectl uncordon node-1
+  
+----- Cluster Upgrade using kubeadm - Summary -----
+- Updating package repositories to the new packages.k8s.io.
+- Upgrading kubeadm on the control plane and verifying the available versions.
+- Running a dry-run upgrade plan to check compatibility.
+- Applying the control plane upgrade.
+- Upgrading kubelet and kubectl on both the control plane and worker nodes while minimizing downtime by draining and uncordoning nodes
+
+https://kubernetes.io/docs/tasks/administer-cluster/cluster-upgrade/

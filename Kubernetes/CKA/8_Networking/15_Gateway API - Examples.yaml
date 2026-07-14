@@ -1,0 +1,232 @@
+# Installing Gateway API with NGINX
+kubectl kustomize "https://github.com/nginx/nginx-gateway-fabric/config/crd/gateway-api/standard?ref=v1.6.2" | kubectl apply -f -
+kubectl kustomize "https://github.com/nginx/nginx-gateway-fabric/config/crd/gateway-api/experimental?ref=v1.6.2" | kubectl apply -f -
+helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --create-namespace -n nginx-gateway
+
+# GatewayClass Definition
+A GatewayClass defines a set of Gateways that are implemented by a specific controller. Think of it as a blueprint that tells Kubernetes which controller will manage the Gateways
+- Decouples Gateway configuration from the actual implementation - This allows you to define Gateways without worrying about the underlying controller.
+- Supports multiple gateway implementations in a single cluster - For example, you can have both NGINX and Istio Gateways in the same Kubernetes cluster
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: nginx
+spec:
+  controllerName: nginx.org/gateway-controller
+  
+# Configuring HTTP Gateway and Listener
+A Gateway is a Kubernetes resource that defines how traffic enters your cluster. It specifies the protocols, ports, and routing rules for incoming traffic
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: nginx-gateway
+  namespace: default
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80
+    allowedRoutes:
+      namespaces:
+        from: All
+
+# HTTP Routing
+An HTTPRoute defines how HTTP traffic is forwarded to Kubernetes services. It works in conjunction with a Gateway to route requests based on specific rules, such as matching paths or headers
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: basic-route
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /app
+    backendRefs:
+    - name: my-app
+      port: 80
+      
+# HTTP to HTTPS Redirect
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - filters:
+    - type: RequestRedirect
+      requestRedirect:
+        scheme: https
+        
+# Path Rewrite
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rewrite-path
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /old
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replacePrefixMatch: /new
+    backendRefs:
+    - name: my-app
+      port: 80
+
+# HTTP Header Modification
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: header-mod
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        add:
+          x-env: staging
+    backendRefs:
+    - name: my-app
+      port: 80
+      
+# HTTP Traffic Splitting
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: traffic-split
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - backendRefs:
+    - name: v1-service
+      port: 80
+      weight: 80
+    - name: v2-service
+      port: 80
+      weight: 20
+      
+# HTTP Request Mirroring
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: request-mirror
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - filters:
+    - type: RequestMirror
+      requestMirror:
+        backendRef:
+          name: mirror-service
+          port: 80
+    backendRefs:
+    - name: my-app
+      port: 80
+      
+# TLS Termination 
+- TLS (Transport Layer Security) is used to encrypt traffic between clients and servers, ensuring secure communication. In Kubernetes, you can terminate TLS traffic at the Gateway level by using a certificate stored in a Kubernetes Secret.
+- This means the Gateway will handle decrypting the traffic before forwarding it to backend services
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: nginx-gateway-tls
+  namespace: default
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: tls-secret
+    allowedRoutes:
+      namespaces:
+        from: All
+        
+# TCP, UDP, and Other Protocols
+The Gateway API supports more than just HTTP traffic. You can configure Gateways to handle protocols like TCP, UDP, and even gRPC. This flexibility makes it suitable for a wide range of applications, such as databases, DNS servers, and microservices
+
+# TCP Example
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: tcp-gateway
+  namespace: default
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - name: tcp
+    protocol: TCP
+    port: 3306
+    allowedRoutes:
+      namespaces:
+        from: All
+
+# UDP Example 
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: udp-gateway
+  namespace: default
+spec:
+  gatewayClassName: nginx
+  listeners:
+  - name: udp
+    protocol: UDP
+    port: 53
+    allowedRoutes:
+      namespaces:
+        from: All
+        
+# gRPC Example using HTTP route 
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grpc-route
+  namespace: default
+spec:
+  parentRefs:
+  - name: nginx-gateway
+  rules:
+  - matches:
+    - method:
+        service: my.grpc.Service
+        method: GetData
+    backendRefs:
+    - name: grpc-service
+      port: 50051
+
+
+
+
+  
+  

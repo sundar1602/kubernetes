@@ -1,0 +1,44 @@
+Pre-requisite: Ensure that the Go programming language is installed on your machine
+
+Step 1: To begin, clone the SampleController repository from GitHub
+
+# git clone https://github.com/kubernetes/sample-controller.git
+# cd sample-controller
+
+Step 2: Customize the file controller.go with your specific business logic
+
+One important function within your controller might involve making a call to the flight booking API after detecting changes in FlightTicket objects
+
+Step 3: build the controller with the command
+
+# go build -o sample-controller .
+
+Step4 : Run the controller by specifying the path to your kubeconfig file 
+
+# ./sample-controller -kubeconfig=$HOME/.kube/config
+
+You should see log messages that confirm the event handlers are being set up and that the FlightTicket controller is starting
+I1013 02:11:07.489479  40117 controller.go:115] Setting up event handlers
+I1013 02:11:07.489701  40117 controller.go:156] Starting FlightTicket controller
+
+package flightticket
+import (
+	// Imports omitted for brevity
+)
+var controllerKind = apps.SchemeGroupVersion.WithKind("FlightTicket")
+// Run begins watching and syncing FlightTicket resources.
+func (dc *FlightTicketController) Run(workers int, stopCh <-chan struct{}) {
+	// Controller loop implementation here
+    }
+// callBookFlightAPI books a flight ticket when a FlightTicket resource is created.
+func (dc *FlightTicketController) callBookFlightAPI(obj interface{}) {
+	// API calling logic here
+}
+
+- The controller leverages the specified kubeconfig file to authenticate with the Kubernetes API server. 
+- It watches for changes to FlightTicket objects and, upon detecting a creation or modification, it executes your custom logic—such as interfacing with the flight booking API—to reconcile the desired state
+
+Step 5: Deploying Your Controller
+
+- Once your custom controller is fully verified and functional, you may want to package it as a Docker image and deploy it within your Kubernetes cluster as a pod or Deployment
+- This approach streamlines updates by avoiding the need for manual rebuilding and restarting of the controller with every change

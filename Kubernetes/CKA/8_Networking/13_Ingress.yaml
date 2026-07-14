@@ -1,0 +1,280 @@
+- When you application grows and service that need to expose outside cluster to external users grows, Ingress helps your users access your application. using a single Externally accessible URL, that you can configure to route to different services within your cluster. based on the URL path, At the same time implement SSL security as well
+- Think of ingress as a layer 7 load balancer built-in to the kubernetes cluster that can be configured using native kubernetes primitives (definition files) just like any other object in kubernetes
+- Even with Ingress you still need to expose it To make it accessible outside the cluster so you still have to either publish it as a node port or with a cloud native load balancer. But that is just a onetime configuration
+- Going forward you are going to perform all your load balancing, Auth, SSL and URL based routing configurations on the Ingress controller
+
+Client --> Ingress Controller managed (LB) --> Ingress resource --> Routing Rules --> Service ---> Pods
+
+----- Deploying an Ingress Controller (NGINX) -----
+
+- To use Ingress, you must first deploy an Ingress controller. The controller continuously monitors the cluster for changes in "Ingress resources" and reconfigures the underlying load balancing solution accordingly
+- There are several Ingress controllers available, including GCE, NGINX, Contour, HAProxy, Traefik, and Istio. In this guide, we will use NGINX as the example
+- For setting up NGINX Controller in Kubernetes cluster we need deployment of the Ngnix-ingress image, a service to expose it, a ConfigMap to feed Ngnix configuration data, and a service account with correct cluster roles, roles and roles bindings so that the Ingress controller has permissions to monitor and modify Ingress resources in the cluster.
+
+apiVersion: extensions/v1beta1
+kind: Deployment
+metadata:
+  name: nginx-ingress-controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      name: nginx-ingress
+  template:
+    metadata:
+      labels:
+        name: nginx-ingress
+    spec:
+      containers:
+        - name: nginx-ingress-controller
+          image: quay.io/kubernetes-ingress-controller/nginx-ingress-controller:0.21.0
+          args:
+            - /nginx-ingress-controller
+            - --configmap=$(POD_NAMESPACE)/nginx-configuration
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: http
+              containerPort: 80
+            - name: https
+              containerPort: 443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-ingress
+spec:
+  type: NodePort
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+    - port: 443
+      targetPort: 443
+      protocol: TCP
+      name: https
+  selector:
+    name: nginx-ingress
+---
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: nginx-configuration
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nginx-ingress-serviceaccount
+  
+[root@ncs-n18-control-01 ~]# kubectl get ds -n paas | grep citm
+citm-citm-ingress                 12        12        12      12           12          is_edge=true     107d
+[root@ncs-n18-control-01 ~]# kubectl get cm -n paas | grep citm
+citm-citm-ingress                                   41     107d
+[root@ncs-n18-control-01 ~]# kubectl get serviceaccount -n paas | grep citm
+citm-citm-ingress                                       0         107d
+[root@ncs-n18-control-01 ~]# kubectl get clusterrole | grep citm
+citm-citm-ingress                                                      2025-01-16T04:35:57Z
+[root@ncs-n18-control-01 ~]# kubectl get clusterrolebinding | grep citm
+citm-citm-ingress                                                     ClusterRole/citm-citm-ingress                                                     107d
+
+- Different ingress controllers have different options that can be used to customize the way it works. NGINX Ingress controller has many options that can be seen in below link 
+		
+NGINX Customization : https://kubernetes.github.io/ingress-nginx/examples/
+
+----- Ingress Resource -----
+
+- An ingress resource is a set of rules and configurations applied on the ingress controller
+- We can configure rules to say simply forward all incoming traffic to a single application or route traffic to different applications. 
+  1. Based on the URL (Context-Based Routing) -  If user goes to www.my-online-store.com/wear, then route to wear app, or if the user visits the www.my-online-store.com/watch URL then route to the video app  
+  2. Based on Domain name (Sub-Domain Routing)  -  If the user visits www.wear.my-online-store.com domain, the route to the wear app or if the user visits  www.watch.my-online-store.com domain then route to the video app
+- if it’s a single backend, then you don’t really have any rules. We can simply specify the service name and port number of the backend
+
+----- Creating Ingress Resources -----
+
+Once the NGINX Ingress controller is deployed, you can begin creating Ingress resources that define rules and configurations for routing external traffic to backend Services
+
+- Ingress for a Single Service
+  apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata:
+    name: ingress-wear
+  spec:
+    defaultBackend:
+      service:
+        name: wear-service
+        port:
+          number: 80
+
+
+  The following Ingress resource routes all incoming traffic to a single backend Service named "wear-service" on port 80
+  # kubectl create -f Ingress-wear.yaml
+  # kubectl get ingress
+
+- Ingress with Multiple URL Paths (Context-Based Routing)
+  apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata:
+    name: ingress-wear-watch
+  spec:
+    rules:
+      - http:
+          paths:
+            - path: /wear
+              pathType: Prefix
+              backend:
+                service:
+                  name: wear-service
+                  port:
+                    number: 80
+            - path: /watch
+              pathType: Prefix
+              backend:
+                service:
+                  name: watch-service
+                  port:
+                    number: 80
+
+   
+   Traffic to myonlinestore.com/wear to go to "wear-service"
+   Traffic to myonlinestore.com/watch to go to "watch-service"
+   If a user visits an undefined URL (e.g., myonlinestore.com/listen), you can configure a default backend to serve a 404 page
+
+- Ingress Based on Host Names  (Sub-Domain Routing)
+  apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata:
+    name: ingress-subdomain
+  spec:
+    rules:
+      - host: shop.example.com
+        http:
+          paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: shop-service
+                  port:
+                    number: 80
+      - host: blog.example.com
+        http:
+          paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: blog-service
+                  port:
+                    number: 80
+
+
+   Traffic for shop.example.com to go to "shop-service"
+   Traffic for blog.example.com to go to "blog-service"
+
+----- Ingress – Annotations and rewrite-target -----
+
+- Different ingress controllers have different options that can be used to customize the way it works
+- NGINX Ingress controller has many options that can be seen at https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/
+- Example: re-write-target - In some scenarios the exposed URL in the backend service differs from the specified path in the Ingress rule. Without a rewrite any request will return 404. Set the annotation nginx.ingress.kubernetes.io/rewrite-target to the path expected by the service
+
+  http://<ingress-service>:<ingress-port>/pay –> http://<wear-service>:<port>/
+
+  apiVersion: networking.k8s.io/v1 
+  kind: Ingress
+  metadata:
+    name: test-ingress
+    namespace: critical-space
+    annotations:
+      nginx.ingress.kubernetes.io/rewrite-target: /
+  spec:
+    rules:
+    - http:
+        paths:
+        - path: /pay
+          pathType: Prefix
+          backend:
+            service:
+              name: pay-service
+              port: 
+                number: 8282
+
+----- Imperative way to create ingress resource -----
+
+# kubectl create ingress <ingress-name> --rule="host/path=service:port"
+  Ex : kubectl create ingress ingress-test --rule="wear.my-online-store.com/wear*=wear-service:80"
+  
+----- Example from Product -----
+
+
+[root@ncs-n18-control-01 ~]# kubectl get ing paas-ckng-proxy -n paas -o yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    meta.helm.sh/release-name: ckng
+    meta.helm.sh/release-namespace: paas
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_ssl_name 'ckng.paas.svc.cluster.local';
+    nginx.ingress.kubernetes.io/proxy-body-size: 2000m
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: paas/ckng-citm-ckng
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/ssl-passthrough: "false"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  creationTimestamp: "2025-01-16T10:15:44Z"
+  generation: 1
+  labels:
+    app.kubernetes.io/component: ckng
+    app.kubernetes.io/instance: ckng
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: ckng
+    app.kubernetes.io/part-of: ckng
+    app.kubernetes.io/version: 23.12-FP2PP1
+    helm.sh/chart: ckng-7.2.1
+  name: paas-ckng-proxy
+  namespace: paas
+  resourceVersion: "114606750"
+  uid: 859190b3-4e18-425f-a498-d46b54692ae6
+spec:
+  rules:
+  - host: apigw.ncs-n18.dyn.nesc.nokia.net
+    http:
+      paths:
+      - backend:
+          service:
+            name: ckng
+            port:
+              number: 8443
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - apigw.ncs-n18.dyn.nesc.nokia.net
+    secretName: ingress-default-tls-certificate
+status:
+  loadBalancer:
+    ingress:
+    - ip: 100.77.212.165
+    - ip: 100.77.212.167
+    - ip: 100.77.212.168
+    - ip: 100.77.212.170
+    - ip: 100.77.212.172
+    - ip: 100.77.212.173
+    - ip: 100.77.212.174
+    - ip: 100.77.212.177
+    - ip: 100.77.212.180
+    - ip: 100.77.212.182
+    - ip: 100.77.212.187
+    - ip: 100.77.212.188

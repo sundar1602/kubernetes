@@ -1,0 +1,138 @@
+----- Static Provisioning -----
+With static provisioning, you manually create the underlying storage (for example, a Google Cloud persistent disk) and then construct a PV that references that disk. Each time an application requires storage, you must provision a disk on Google Cloud and create the corresponding PV definition
+
+create a persistent disk on Google Cloud
+gcloud beta compute disks create \
+  --size 1GB \
+  --region us-east1 \
+  pd-disk
+
+Create a PV 
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-vol1
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 500Mi
+  gcePersistentDisk:
+    pdName: pd-disk
+    fsType: ext4
+    
+Create a PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myclaim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Mi
+
+Pod Using the Voulme 
+apiVersion: v1
+kind: Pod
+metadata:
+  name: random-number-generator
+spec:
+  containers:
+    - image: alpine
+      name: alpine
+      command: ["/bin/sh", "-c"]
+      args: ["shuf -i 0-100 -n 1 >> /opt/number.out;"]
+      volumeMounts:
+        - mountPath: /opt
+          name: data-volume
+  volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: myclaim
+        
+In this setup, the PVC binds to the manually created PV that refers to your existing Google Cloud persistent disk
+
+----- Dynamic Provisioning with Storage Classes -----
+- Dynamic provisioning removes the need for manual storage pre-provisioning
+- When you create a PVC, the associated storage class automatically provisions the necessary PV using the defined provisioner
+
+First, create a storage class object that specifies the provisioner (in this case, Google Cloud's persistent disk)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: google-storage
+provisioner: kubernetes.io/gce-pd
+
+With the storage class in place, update your PVC to reference it for dynamic provisioning
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myclaim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: google-storage
+  resources:
+    requests:
+      storage: 500Mi
+
+When you create a PVC with a storage class specified, Kubernetes leverages the defined provisioner to dynamically generate a new persistent disk with the requested size, automatically creating and binding a PV to the PVC
+
+----- Customizing Storage Classes -----
+- Storage classes in Kubernetes support various parameters, allowing you to fine-tune the provisioned storage to meet your application’s performance and reliability requirements
+- Many provisioners support custom parameters. For example, with the GCE provisioner, you can specify disk types and replication modes
+- This enables you to create multiple classes of service such as silver (standard disks), gold (SSD drives), and platinum (regional SSD drives)
+
+Sliver storage class - standard disk without replication
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: silver
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-standard
+  replication-type: none
+
+Gold storage class SSD disk without replication
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gold
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-ssd
+  replication-type: none
+  
+platinum storage class - SSD disk with regional replication
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: platinum
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-ssd
+  replication-type: regional-pd
+
+By specifying the appropriate storage class in your PVC definitions, you match the storage's performance and reliability to your application's needs
+
+----- volumeBindingMode in StorageClass -----
+The volumeBindingMode field in a Kubernetes StorageClass controls when Persistent Volumes (PVs) are bound to Persistent Volume Claims (PVCs). There are two main modes
+1. Immediate (Default):
+- PV binding occurs as soon as the PVC is created
+- If multiple nodes exist, Kubernetes may schedule the pod before checking storage compatibility
+- Best for cloud storage where dynamic provisioning occurs automatically
+2. WaitForFirstConsumer:
+- PV binding happens only when a pod requests the PVC
+- Useful for local storage because Kubernetes ensures storage is bound to a node where the pod will run
+- Best for bare-metal clusters or storage-sensitive workloads
+- Ensures PV is allocated only when a pod starts
+- Useful in distributed storage environments
+
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-storage
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer

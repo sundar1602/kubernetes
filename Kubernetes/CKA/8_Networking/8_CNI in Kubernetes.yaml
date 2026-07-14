@@ -1,0 +1,134 @@
+----- Configuring CNI Plugins in Kubernetes -----
+- In Kubernetes, container runtimes such as Containerd or CRI-O create the container network namespaces and attach them to the correct network by invoking the appropriate network plugin
+- Two common runtimes that demonstrate how this process works are Containerd and CRI-O.
+- Container runtimes look for CNI plugin executables in the "/opt/cni/bin" directory, while network configuration files are read from the "/etc/cni/net.d" directory
+- Typically, the container runtime selects the configuration file that appears first in alphabetical order
+
+[root@ncs-n18-control-01 bin]# ls -lrt /opt/cni/bin/
+total 213688
+-rwxr-xr-x. 1 root root  4272394 May 20  2024 bandwidth
+-rwxr-xr-x. 1 root root  3837627 May 20  2024 tuning
+-rwxr-xr-x. 1 root root  3956598 May 20  2024 sbr
+-rwxr-xr-x. 1 root root  4228716 May 20  2024 portmap
+-rwxr-xr-x. 1 root root  4943785 May 20  2024 firewall
+-rwxr-xr-x. 1 root root  4102988 May 20  2024 vrf
+-rwxr-xr-x. 1 root root  4344044 May 20  2024 host-device
+-rwxr-xr-x. 1 root root  4422354 May 20  2024 dummy
+-rwxr-xr-x. 1 root root  4787319 May 20  2024 bridge
+-rwxr-xr-x. 1 root root  4600833 May 20  2024 ptp
+-rwxr-xr-x. 1 root root  4478854 May 20  2024 macvlan
+-rwxr-xr-x. 1 root root  3750042 May 20  2024 loopback
+-rwxr-xr-x. 1 root root  4440601 May 20  2024 ipvlan
+-rwxr-xr-x. 1 root root  4439832 May 20  2024 vlan
+-rwxr-xr-x. 1 root root  4503238 May 20  2024 tap
+-rwxr-xr-x. 1 root root  3223795 May 20  2024 static
+-rwxr-xr-x. 1 root root     2343 May 20  2024 README.md
+-rwxr-xr-x. 1 root root    11357 May 20  2024 LICENSE
+-rwxr-xr-x. 1 root root  3679567 May 20  2024 host-local
+-rwxr-xr-x. 1 root root 11430474 May 20  2024 dhcp
+-rwxr-xr-x. 1 root root  4722770 May 27  2024 sriov
+-rwxr-xr-x. 1 root root 65296126 May 29  2024 calico-ipam
+-rwxr-xr-x. 1 root root 65296126 May 29  2024 calico
+
+----- Understanding a CNI Bridge Configuration File -----
+
+[root@ncs-n18-control-01 bin]# cat /etc/cni/net.d/87-podman-bridge.conflist
+{
+    "cniVersion": "0.4.0",
+    "name": "podman",
+    "plugins": [
+      {
+        "type": "bridge",
+        "bridge": "cni0",
+        "mtu": 9050,
+        "isGateway": true,
+        "ipMasq": true,
+        "ipam": {
+            "type": "host-local",
+            "ranges": [
+                [{ "subnet": "169.254.170.0/24" }]
+            ],
+            "routes": [
+                { "dst": "0.0.0.0/0" }
+            ]
+        }
+      },
+      {
+        "type": "portmap",
+        "capabilities": {
+            "portMappings": true
+        }
+      }
+    ]
+}
+
+- The "name" field (e.g., "podman") represents the network name.
+- The "type" field set to "bridge" indicates the use of a bridge plugin.
+- The "bridge" field (e.g., "cni0") specifies the network bridge's name.
+- The "isGateway" flag designates whether the bridge interface should have an IP address to function as a gateway.
+- The "ipMasq" option enables network address translation (NAT) through IP masquerading.
+- The "ipam" (IP Address Management) section uses "host-local" to allocate IP addresses from the specified subnet ("169.254.170.0/24") and defines a default 
+route
+
+Note:
+Understanding these configuration fields is crucial for troubleshooting and optimizing Kubernetes networking. The settings in this bridge configuration align with fundamental networking concepts such as bridging, routing, and NAT masquerading
+
+----- Understanding a CNI calico Configuration File -----
+
+[root@ncs-n18-control-01 bin]# cat /etc/kubernetes/cni/net.d/10-calico.conflist
+{
+  "name": "calico-network",
+  "cniVersion": "0.3.1",
+  "plugins": [
+    {
+      "type": "calico",
+      "mtu": 9050,
+      "policy": {
+        "type": "k8s"
+      },
+      "ipam": {
+        "type": "calico-ipam",
+        "assign_ipv6": "false",
+        "assign_ipv4": "true"
+      },
+      "etcd_endpoints": "https://100.77.212.175:2379,https://100.77.212.181:2379,https://100.77.212.178:2379",
+      "etcd_key_file": "/etc/etcd/ssl/etcd-client-key.pem",
+      "etcd_cert_file": "/etc/etcd/ssl/etcd-client.pem",
+      "etcd_ca_cert_file": "/etc/etcd/ssl/ca.pem",
+      "kubernetes": {
+        "kubeconfig": "/etc/kubernetes/cluster-admin.kubeconfig"
+      }
+    },
+    {
+      "type": "portmap",
+      "capabilities": {"portMappings": true},
+      "snat": true
+    }
+  ]
+}
+
+General Information
+- name: Identifies the network as calico-network
+- cniVersion: Specifies the CNI version used (0.3.1)
+
+Calico Plugin Configuration
+- type: Uses the Calico CNI plugin, which provides networking and security policies
+- mtu: Sets the Maximum Transmission Unit (MTU) to 9050 bytes
+- policy.type: Indicates Kubernetes integration, allowing network policies to be defined within Kubernetes
+
+IP Address Management (IPAM)
+- type: Uses Calico's IPAM for IP address management
+- assign_ipv4: Enables IPv4 assignment (true)
+- assign_ipv6: Disables IPv6 (false)
+
+etcd Configuration
+- etcd_endpoints: Specifies etcd cluster endpoints, which store Calico's network state.
+- etcd_key_file, etcd_cert_file, etcd_ca_cert_file: Define TLS authentication files for secure communication with etcd
+
+Kubernetes Integration
+- kubeconfig: Path to Kubernetes authentication file for Calico to interact with the cluster
+
+Port Mapping Plugin
+- type: Uses the portmap plugin, enabling container port forwarding.
+- capabilities.portMappings: Enables port mapping inside containers.
+- snat: Enables Source NAT (SNAT) for outgoing traffic

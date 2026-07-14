@@ -1,0 +1,52 @@
+----- Monitoring Cluster Components -----
+- Metrics Server is designed to be deployed once per Kubernetes cluster. It collects metrics from nodes and pods, aggregates the data, and retains it in memory. Keep in mind that because Metrics Server stores data only in memory, it does not support historical performance data. For long-term metrics, consider integrating more advanced monitoring solutions
+- Within the Kubelet, an integrated component called cAdvisor (Container Advisor) is responsible for collecting performance metrics from running pods.
+- These metrics are then exposed via the Kubelet API and retrieved by Metrics Server
+
+----- Deploy Metric Sever -----
+git clone https://github.com/kubernetes-incubator/metrics-server.git
+kubectl create -f deploy/1.8+/
+
+[root@ncs-n18-control-01 ~]# kubectl get pods -A | grep metric
+  kube-system              dashboard-metrics-scraper-6796df7cd6-2d47f                        1/1     Running            1 (106d ago)        215d
+  kube-system              metrics-server-6f99d74676-h7tdl                                   1/1     Running            1 (106d ago)        106d
+
+# kubectl top node
+# Kubectl top pods 
+# k top pods --containers=true -n paas
+
+----- Logging in Docker & Kubernetes -----
+- Docker containers typically log events to the standard output 
+- If you run the container in detached mode using the -d flag, the logs will not appear on your terminal immediately. Instead, you can stream them later with
+   # docker run -d kodekloud/event-simulator
+   # docker logs -f <container_id>
+
+Deploying the same Docker image within a Kubernetes pod leverages Kubernetes' logging capabilities
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: event-simulator-pod
+spec:
+  containers:
+    - name: event-simulator
+      image: kodekloud/event-simulator
+
+# kubectl create -f event-simulator.yaml
+# kubectl logs -f event-simulator-pod
+
+Logging with Multiple Containers in a Pod
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: event-simulator-pod
+spec:
+  containers:
+    - name: event-simulator
+      image: kodekloud/event-simulator
+    - name: image-processor
+      image: some-image-processor
+      
+# kubectl create -f event-simulator.yaml
+# kubectl logs -f event-simulator-pod -c event-simulator

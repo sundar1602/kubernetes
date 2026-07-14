@@ -1,0 +1,241 @@
+----- Mutating vs Validating Admission Controllers -----
+Admission controllers in Kubernetes can be classified into two main types
+Mutating Admission Controllers: Modify (mutate) objects before they are persisted.
+Validating Admission Controllers: Validate objects to ensure they meet specific criteria, allowing or denying the request accordingly
+
+Some controllers perform both mutation and validation. Typically, mutating controllers run first so that subsequent validating controllers can work with the modified objec
+
+----- default storage class admission controller in Action -----
+# initial PVC creation request
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myclaim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Mi
+
+# After the request passes through authentication, authorization, and the admission controller, the modified PVC appears as follows    
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myclaim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Mi
+  storageClassName: default
+  
+----- Configuring External Admission Webhooks -----
+Kubernetes supports external admission controllers using webhook mechanisms:
+- Mutating Admission Webhook
+- Validating Admission Webhook
+
+Kubectl create pod  --> authentication --> authroization --> build-in Admission Controller --> AdmissionReview to External Admission controller --> if response true --> Create Pod 
+                                                                                                                                                                false ---> reject request 
+                                                                                                                                                             
+# AdmissionReview
+{
+  "apiVersion": "admission.k8s.io/v1",
+  "kind": "AdmissionReview",
+  "request": {
+    "uid": "705ab415-6393-11e7-b7cc-4201a8000002",
+    "kind": {"group": "autoscaling", "version": "v1", "kind": "Scale"},
+    "resource": {"group": "apps", "version": "v1", "resource": "deployments"},
+    "subresource": "scale",
+    "requestKind": {"group": "autoscaling", "version": "v1", "kind": "Scale"},
+    "requestResource": {"group": "apps", "version": "v1", "resource": "deployments"}
+  }
+}
+
+# AdmissionReview Response 
+{
+  "apiVersion": "admission.k8s.io/v1",
+  "kind": "AdmissionReview",
+  "request": {
+    "uid": "705ab41f-6393-11e8-b7cc-4201a8000002",
+    "kind": {
+      "group": "autoscaling",
+      "version": "v1",
+      "kind": "Scale"
+    },
+    "resource": {
+      "group": "apps",
+      "version": "v1",
+      "resource": "deployments"
+    },
+    "subResource": "scale",
+    "requestKind": {
+      "group": "autoscaling",
+      "version": "v1",
+      "kind": "Scale"
+    },
+    "requestResource": {
+      "group": "apps",
+      "version": "v1",
+      "resource": "deployments"
+    }
+  },
+  "response": {
+    "uid": "<value_from request.uid>",
+    "allowed": true
+  }
+}
+
+----- Deploying Your Admission Webhook Server -----
+- To implement your custom webhook server, you must deploy it and ensure it can support the required mutation and validation APIs by returning correct JSON responses
+- After developing your webhook server, deploy it either as a standalone service or containerize it and run it within your Kubernetes cluster. If running inside the cluster, ensure that the server is accessible via a Kubernetes Service
+- To instruct the API server to use your webhook for validations or mutations, create a "ValidatingWebhookConfiguration" or a "MutatingWebhookConfiguration" object
+
+----- ValidatingWebhookConfiguration -----
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: "pod-policy.example.com"
+webhooks:
+- name: "pod-policy.example.com"
+  clientConfig:
+    service:
+      namespace: "webhook-namespace"
+      name: "webhook-service"
+    caBundle: "Ci0tLS0tQk......tLS0K"
+  rules:
+  - apiGroups: [""]
+    apiVersions: ["v1"]
+    operations: ["CREATE"]
+    resources: ["pods"]
+    scope: "Namespaced"
+    
+# clientConfig - block specifies how the API server connects to your webhook service, including the TLS certificate bundle (caBundle)
+# rules section defines the operations that trigger the webhook—in this case, whenever a pod is created
+
+Once this configuration is applied, the Kubernetes API server will call your webhook service for each relevant pod creation event, and the request will be allowed or rejected according to the logic implemented in your webhook
+
+[root@ncs-n18-control-01 ~]# kubectl get validatingwebhookconfigurations.admissionregistration.k8s.io
+NAME                                          WEBHOOKS   AGE
+cert-manager-ncs-cert-manager-webhook         1          215d
+gatekeeper-validating-webhook-configuration   2          215d
+keda-admission                                1          215d
+kubesetting-validator-webhook                 1          215d
+mt-ns-webhook                                 1          215d
+validating-webhook-configuration              16         215d
+validation-webhook.snapshot.storage.k8s.io    1          215d
+
+[root@ncs-n18-control-01 ~]# kubectl get validatingwebhookconfigurations.admissionregistration.k8s.io mt-ns-webhook -o yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-apiserver-ca: "true"
+    cert-manager.io/inject-ca-from: ncms/tenant-webhook
+  creationTimestamp: "2024-09-23T01:31:00Z"
+  generation: 2
+  name: mt-ns-webhook
+  resourceVersion: "11670"
+  uid: b66a0af7-2904-4d98-bf7f-6a165be3430a
+webhooks:
+- admissionReviewVersions:
+  - v1beta1
+  clientConfig:
+    caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURjakNDQWxxZ0F3SUJBZ0lJYU82dThnZ1phaFF3RFFZSktvWklodmNOQVFFTEJRQXdVREVMTUFrR0ExVUUKQmhNQ1FVRXhDekFKQmdOVkJBZ01Ba0ZCTVFzd0NRWURWUVFIREFKQlFURUxNQWtHQTFVRUNnd0NRVUV4Q3pBSgpCZ05WQkFzTUFrRkJNUTB3Q3dZRFZRUUREQVJDUTAxVU1CNFhEVEkwTURreU16QXdOVFV4TjFvWERUSTJNVEl5Ck5UQXdOVFV4TjFvd1VERUxNQWtHQTFVRUJoTUNRVUV4Q3pBSkJnTlZCQWdNQWtGQk1Rc3dDUVlEVlFRSERBSkIKUVRFTE1Ba0dBMVVFQ2d3Q1FVRXhDekFKQmdOVkJBc01Ba0ZCTVEwd0N3WURWUVFEREFSQ1EwMVVNSUlCSWpBTgpCZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUExRDNEYXUva1orY0xHcTZ0WFpuanR3QlpzNTNTCmE4TzlYbUlzci9VSlBMbEdYSDRaMEc1S1M2dXRaalpQU0xKMFVoSnVxdExvSi9RVTB3S0FhSllCOGNpclRxdDIKb2xySDlpUEg4dzdLa3Q3cUR3T3F5UVVoWHUyRlFlazZkc3dXWGl6OTZvZEVjT2p1MkRzUFB1bWI3RTVCOFpYdQpCNys2eDBYbDZlM2U4Ty9laUVpV0ZLQytNVzVWdHlJb0ZTNlBXcGdqZWdqTytHYU10cG9yOXBwS3J5U2xnM3ZWCjR4bnJScUJOR2UwRVZzRk1WN2x5ZmROQm1VOGFoZGNWM29QbUh2a1JzS3NYYXhyRlJtTU5uTGM2ZmtWQzFVY0MKUnVKSzE0YWsyRUdZSk9ORkQvMk1mTmpIc3hsWER4OGwvOXZuNW0wZEFCbnFmVHh2ODRObC9OZklLUUlEQVFBQgpvMUF3VGpBTUJnTlZIUk1FQlRBREFRSC9NQjBHQTFVZERnUVdCQlRYMjhJVHJEWTdONlR5aFhxTTQ2aGQzZnF4CitUQWZCZ05WSFNNRUdEQVdnQlRYMjhJVHJEWTdONlR5aFhxTTQ2aGQzZnF4K1RBTkJna3Foa2lHOXcwQkFRc0YKQUFPQ0FRRUFDZFgxdnNzSVdFSjMyOENYYTZqSzRwZENUUEM1N2JYM0ozTmtpZlBiQmlaVXNwWi9IMkswMmhlSQo2ZTdBVHV5NVp6NlMydGMrSUlENzNCTXltN2xDWkUrT3lKSnNLVjJyb0crMnBjOVZaSjRFUW9NUW9YWTRqYzFmCmtiMUsrMHNGSkR1VVZLWnFUSWRNSko2Q0JrVHNUY2FhVzBnUGlGY201MGNIY1RZeWUrZ0lIQzBlUGg2OElOSzUKZy9FT0VuRWtySk5hOVRJL1lNRmlkZkJhZEx2V0FPcktJMWpuRVUwenk0WlE3Vy92RXVQcE1xTzR3VmVTMUdFawoyd3diTUsweElMTXRpTEFrK1Bvc2Z6aE9LUUU4dUtudTY2aElBSGFVN2VUN2ZlYngxdHE3TGRuRVBXYmJkd3FyCi9YSFBUTGYzK0M1VDR1WkIxMDVSM1JlR3owTjVLZz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+    service:
+      name: mt-webhook
+      namespace: ncms
+      path: /validate-v1-ns
+      port: 443
+  failurePolicy: Fail
+  matchPolicy: Equivalent
+  name: validate-ns.ncms.svc
+  namespaceSelector: {}
+  objectSelector:
+    matchExpressions:
+    - key: mt.ncm.nokia.com/tenantnamespace
+      operator: Exists
+  rules:
+  - apiGroups:
+    - '*'
+    apiVersions:
+    - v1
+    operations:
+    - DELETE
+    resources:
+    - namespaces
+    scope: '*'
+  sideEffects: None
+  timeoutSeconds: 10
+  
+----- MutatingWebhookConfiguration -----
+[root@ncs-n18-control-01 ~]# kubectl get mutatingwebhookconfigurations.admissionregistration.k8s.io
+NAME                                    WEBHOOKS   AGE
+cert-manager-ncs-cert-manager-webhook   1          215d
+mt-sa-webhook                           1          215d
+mutating-webhook-configuration          11         215d
+
+[root@ncs-n18-control-01 ~]# kubectl get mutatingwebhookconfigurations.admissionregistration.k8s.io mt-sa-webhook -o yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-apiserver-ca: "true"
+    cert-manager.io/inject-ca-from: ncms/tenant-webhook
+  creationTimestamp: "2024-09-23T01:31:00Z"
+  generation: 2
+  name: mt-sa-webhook
+  resourceVersion: "11671"
+  uid: b80a8919-a28d-45b2-9642-54e2b1fae4b1
+webhooks:
+- admissionReviewVersions:
+  - v1beta1
+  clientConfig:
+    caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURjakNDQWxxZ0F3SUJBZ0lJYU82dThnZ1phaFF3RFFZSktvWklodmNOQVFFTEJRQXdVREVMTUFrR0ExVUUKQmhNQ1FVRXhDekFKQmdOVkJBZ01Ba0ZCTVFzd0NRWURWUVFIREFKQlFURUxNQWtHQTFVRUNnd0NRVUV4Q3pBSgpCZ05WQkFzTUFrRkJNUTB3Q3dZRFZRUUREQVJDUTAxVU1CNFhEVEkwTURreU16QXdOVFV4TjFvWERUSTJNVEl5Ck5UQXdOVFV4TjFvd1VERUxNQWtHQTFVRUJoTUNRVUV4Q3pBSkJnTlZCQWdNQWtGQk1Rc3dDUVlEVlFRSERBSkIKUVRFTE1Ba0dBMVVFQ2d3Q1FVRXhDekFKQmdOVkJBc01Ba0ZCTVEwd0N3WURWUVFEREFSQ1EwMVVNSUlCSWpBTgpCZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUExRDNEYXUva1orY0xHcTZ0WFpuanR3QlpzNTNTCmE4TzlYbUlzci9VSlBMbEdYSDRaMEc1S1M2dXRaalpQU0xKMFVoSnVxdExvSi9RVTB3S0FhSllCOGNpclRxdDIKb2xySDlpUEg4dzdLa3Q3cUR3T3F5UVVoWHUyRlFlazZkc3dXWGl6OTZvZEVjT2p1MkRzUFB1bWI3RTVCOFpYdQpCNys2eDBYbDZlM2U4Ty9laUVpV0ZLQytNVzVWdHlJb0ZTNlBXcGdqZWdqTytHYU10cG9yOXBwS3J5U2xnM3ZWCjR4bnJScUJOR2UwRVZzRk1WN2x5ZmROQm1VOGFoZGNWM29QbUh2a1JzS3NYYXhyRlJtTU5uTGM2ZmtWQzFVY0MKUnVKSzE0YWsyRUdZSk9ORkQvMk1mTmpIc3hsWER4OGwvOXZuNW0wZEFCbnFmVHh2ODRObC9OZklLUUlEQVFBQgpvMUF3VGpBTUJnTlZIUk1FQlRBREFRSC9NQjBHQTFVZERnUVdCQlRYMjhJVHJEWTdONlR5aFhxTTQ2aGQzZnF4CitUQWZCZ05WSFNNRUdEQVdnQlRYMjhJVHJEWTdONlR5aFhxTTQ2aGQzZnF4K1RBTkJna3Foa2lHOXcwQkFRc0YKQUFPQ0FRRUFDZFgxdnNzSVdFSjMyOENYYTZqSzRwZENUUEM1N2JYM0ozTmtpZlBiQmlaVXNwWi9IMkswMmhlSQo2ZTdBVHV5NVp6NlMydGMrSUlENzNCTXltN2xDWkUrT3lKSnNLVjJyb0crMnBjOVZaSjRFUW9NUW9YWTRqYzFmCmtiMUsrMHNGSkR1VVZLWnFUSWRNSko2Q0JrVHNUY2FhVzBnUGlGY201MGNIY1RZeWUrZ0lIQzBlUGg2OElOSzUKZy9FT0VuRWtySk5hOVRJL1lNRmlkZkJhZEx2V0FPcktJMWpuRVUwenk0WlE3Vy92RXVQcE1xTzR3VmVTMUdFawoyd3diTUsweElMTXRpTEFrK1Bvc2Z6aE9LUUU4dUtudTY2aElBSGFVN2VUN2ZlYngxdHE3TGRuRVBXYmJkd3FyCi9YSFBUTGYzK0M1VDR1WkIxMDVSM1JlR3owTjVLZz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+    service:
+      name: mt-webhook
+      namespace: ncms
+      path: /mutate-v1-sa
+      port: 443
+  failurePolicy: Fail
+  matchPolicy: Equivalent
+  name: mutate-sa.ncms.svc
+  namespaceSelector:
+    matchExpressions:
+    - key: mt.ncm.nokia.com/tenantnamespace
+      operator: Exists
+  objectSelector: {}
+  reinvocationPolicy: Never
+  rules:
+  - apiGroups:
+    - '*'
+    apiVersions:
+    - v1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - serviceaccounts
+    scope: Namespaced
+  sideEffects: None
+  timeoutSeconds: 10
+  
+----- Example -----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-with-conflict
+  labels:
+    app: pod-with-conflict
+spec:
+  restartPolicy: OnFailure
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 0
+  containers:
+    - name: busybox
+      image: busybox
+      command: ["sh", "-c", "echo I am running as user $(id -u)"]
+
+- error when creating "pod-with-conflict.yaml": admission webhook "webhook-server.webhook-demo.svc" denied the request: runAsNonRoot specified, but runAsUser set to 0 (the root user)

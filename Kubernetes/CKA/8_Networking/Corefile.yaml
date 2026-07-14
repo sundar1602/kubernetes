@@ -1,0 +1,85 @@
+apiVersion: v1
+data:
+  Corefile: |
+  
+    k8s-apiserver.ncs {
+        bind {$MY_POD_IP}
+        etcd k8s-apiserver.ncs {
+            path /skydns
+            endpoint https://{$MY_HOST_IP}:2379
+            tls /etc/etcd/ssl/etcd-client.pem /etc/etcd/ssl/etcd-client-key.pem /etc/etcd/ssl/ca.pem
+        }
+        header {
+            response set ra
+        }
+    }
+
+    # cluster.local => 10.254.0.10 (kubernetes dns cluster ip) and reverse dns lookup
+    192.168.0.0/16 10.254.0.0/16 cluster.local {
+        bind {$MY_POD_IP}
+        errors
+        kubernetes {
+            pods insecure
+            ttl 5
+        }
+        rrl . {
+            responses-per-second 20000
+            nodata-per-second 20000
+            nxdomains-per-second 60000
+            referrals-per-second 20000
+            errors-per-second 20000
+        }
+        loadbalance round_robin
+        prometheus {$MY_HOST_IP}:9153
+        health {$MY_POD_IP}:9250
+        cache 5
+        reload
+        header {
+            response set ra
+        }
+    }
+
+    # external dns nameservers
+    # default domain with external dns
+    .:53 {
+        bind {$MY_POD_IP}
+        hosts /etc/coredns/hosts {
+            fallthrough
+        }
+        template IN NS . {
+            match ^\.$
+            rcode NOERROR
+            answer "{{ .Name }}  IN      NS      a.root-servers.net."
+            fallthrough
+        }
+        forward . 10.91.153.25 {
+            policy round_robin
+            prefer_udp
+        }
+        rrl . {
+            responses-per-second 20000
+            nodata-per-second 20000
+            nxdomains-per-second 60000
+            referrals-per-second 20000
+            errors-per-second 20000
+        }
+        prometheus {$MY_HOST_IP}:9153
+        health {$MY_POD_IP}:9250
+        cache 5
+        loop
+        errors
+        reload
+        header {
+            response set ra
+        }
+    }
+kind: ConfigMap
+metadata:
+  annotations:
+  creationTimestamp: "2024-09-23T01:11:49Z"
+  labels:
+    addonmanager.kubernetes.io/mode: EnsureExists
+  name: coredns
+  namespace: kube-system
+  resourceVersion: "99424591"
+  uid: d1e4410c-6b43-421b-b2ac-5e632f881054

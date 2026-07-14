@@ -1,0 +1,76 @@
+# Node Affinity & Anti-Affinity: More flexible than node selectors, allowing rules like "prefer" or "require" certain nodes based on labels
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: data-processor
+      image: data-processor
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: size
+                operator: In
+                values:
+                  - Large
+
+# The affinity key under spec introduces the nodeAffinity configuration.
+# The field "requiredDuringSchedulingIgnoredDuringExecution" indicates that the scheduler must place the pod on a node meeting the criteria. Once the pod is running, any changes to node labels are ignored.
+# The "nodeSelectorTerms" array contains one or more "matchExpressions". Each expression specifies a label key, an operator, and a list of values. Here, the In operator ensures that the pod is scheduled only on nodes where the label size includes ‘Large’.
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: data-processor
+      image: data-processor
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: size
+                operator: NotIn
+                values:
+                  - Small
+                  
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+  - name: data-processor
+    image: data-processor
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: size
+            operator: Exists
+
+----- Node Affinity Types -----                
+requiredDuringSchedulingIgnoredDuringExecution: 
+- The pod is scheduled only on nodes that fully satisfy the affinity rules
+- Once running, changes to node labels do not impact the pod
+
+PreferredDuringSchedulingIgnoredDuringExecution:
+- The scheduler prefers nodes that meet the affinity rules but will place the pod on another node if no matching nodes are available
+
+----- Different Operator -----
+- In: The node must have a label with a value that matches one of the specified values.
+- NotIn: The node must not have a label with a value that matches any of the specified values.
+- Exists: The node must have the specified label, regardless of its value.
+- DoesNotExist: The node must not have the specified label.
+- Gt (Greater than) and Lt (Less than): These are used for numerical comparisons
+
+----- matchExpressions -----
+- when there are mutiple matchExpressions, if any one matches pod is assigned that node 
+- when there are mutiple condition in matchExpressions all condition should match to schedule the pod or esle it is tuck in pending state 

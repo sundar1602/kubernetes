@@ -1,0 +1,40 @@
+The "Container Networking Interface (CNI)" is a standard for managing container network configurations across various container runtime environments, like Kubernetes, Mesos, and rkt
+
+Key Components:
+- Container Runtime: Manages the lifecycle of containers (e.g., Docker, containerd).
+- CNI Plugins: Implement network configurations using commands like add, del, and check.
+- Network Namespace: Isolated network environments for each container.
+- IPAM (IP Address Management): Assigns and manages IP addresses for containers
+
+Workflow:
+- Container Creation: The container runtime creates a new network namespace for the container.
+- Plugin Invocation: The runtime invokes the CNI plugin with the add command, passing necessary parameters.
+- Network Configuration: The plugin sets up the network interface, assigns IP addresses, and configures routes.
+- Container Deletion: When the container is deleted, the runtime invokes the CNI plugin with the del command to clean up resources
+
+Interoperability:
+CNI's standardized approach allows various container runtimes and orchestrators to work seamlessly with different network plugins, such as Calico, Flannel, and Cilium
+
+Docker vs. CNI:
+- Docker uses Container Network Model (CNM) instead of CNI.
+- To use CNI with Docker, a container must be created without network configuration (--network=none) before manually invoking a CNI plugin.
+
+# docker run --network=none nginx
+# bridge add 2e34dcf34 /var/run/netns/2e34dcf34
+
+Here, Kubernetes first starts a Docker container without networking, then applies CNI for network setup
+
+CNI Core / Third-Party Plugins:
+Plugin Name	Type	        Key Features
+bridge	    Core	        Connects containers to a Linux bridge; suitable for basic, single-host setups
+host-local	Core            (IPAM)	Allocates IPs from a local pool; simple IP management
+loopback	Core	        Sets up the loopback interface inside containers; required by all setups
+macvlan	    Core	        Assigns unique MAC addresses; provides high-speed access to the host network
+ipvlan	    Core	        Shares host's MAC; simpler alternative to macvlan
+ptp	        Core	        Creates point-to-point connections between namespaces
+Flannel	    Third-Party	    Overlay network; easy to set up; commonly used with Kubernetes
+Calico	    Third-Party	    Uses BGP or VXLAN; supports network policy; great for scalable setups
+Cilium	    Third-Party	    eBPF-based; offers high performance, observability, and security
+Weave Net	Third-Party	    Mesh-based overlay with encryption and built-in DNS
+Multus	    Meta-Plugin	    Allows multiple network interfaces per pod; supports other CNI plugins
+SR-IOV	    Hardware-Based	Provides direct hardware access; ideal for high-performance/low-latency use

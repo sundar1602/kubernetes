@@ -1,0 +1,49 @@
+----- Setting Environment Variables Using Docker -----
+
+docker run -e APP_COLOR=pink simple-webapp-color
+
+----- Configuring Environment Variables in Kubernetes Pods -----
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-webapp-color
+spec:
+  containers:
+    - name: simple-webapp-color
+      image: simple-webapp-color
+      ports:
+        - containerPort: 8080
+      env:
+        - name: APP_COLOR
+          value: pink
+          
+- name: The name of the environment variable
+- value: The corresponding value assigned to that environment variable
+
+----- Leveraging ConfigMaps and Secrets for Environment Variables -----
+
+To define an environment variable directly, use
+env:
+  - name: APP_COLOR
+    value: pink
+
+To reference a ConfigMap for the environment variable, update the definition as follows
+env:
+  - name: APP_COLOR
+    valueFrom:
+      configMapKeyRef:
+        name: app-config
+        key: color
+
+Similarly, to source the environment variable from a Secret, configure it like this
+env:
+  - name: APP_COLOR
+    valueFrom:
+      secretKeyRef:
+        name: app-secrets
+        key: color
+        
+- Using ConfigMaps and Secrets promotes better security practices and easier management of configuration drift. Ensure these objects are updated consistently with your application requirements
+- Avoid hardcoding sensitive data directly into your manifests. Always use Secrets when dealing with sensitive information such as passwords or API keys
+

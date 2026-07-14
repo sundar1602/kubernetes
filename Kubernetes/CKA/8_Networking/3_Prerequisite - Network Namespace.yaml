@@ -1,0 +1,104 @@
+Network namespaces enable network isolation for containers, ensuring each container operates independently of others and the host.
+- Process Isolation: Containers perceive themselves as running on their own host, only seeing their own processes, while the actual host retains visibility into all container activities.
+- PID Differences: The same processes have different IDs inside containers versus on the host due to namespace separation.
+- Networking Isolation: Each container gets its own virtual interfaces, routing table, and ARP cache, keeping host network configurations hidden from containers
+
+Network Toplogy:
+- Network Namespace network - 192.168.15.0/24
+- NS IP address - 192.168.15.1,192.168.15.2
+- Host Network - 192.168.1.0/24
+
+----- Connecting Network Namespaces using virtual Ethernet (veth) pairs -----
+
+By default, a network namespace has no connectivity because it lacks defined interfaces or routes. To connect namespaces, you create virtual Ethernet (veth) pairs that act like cables between two entities
+
+Create Namespace
+# ip netns add ns1
+# ip netns add ns2
+
+List Interface in ns 
+# ip netns exec ns1 ip link
+
+Create a veth Pair
+# ip link add veth1 type veth peer name veth2
+
+Assign veth Interfaces to Namespaces
+# ip link set veth1 netns ns1
+# ip link set veth2 netns ns2
+
+Configure IP Addresses
+# ip netns exec ns1 ip addr add 192.168.15.1/24 dev veth1
+# ip netns exec ns2 ip addr add 192.168.15.2/24 dev veth2
+
+Bring Up Interfaces
+# ip netns exec ns1 ip link set veth1 up
+# ip netns exec ns2 ip link set veth2 up
+
+neighbor discovery using ARP
+# ip netns exec ns1 arp
+
+Test Connectivity
+# ip netns exec ns1 ping -c 3 192.168.15.2
+
+----- Connecting Network Namespaces using Bridge -----
+
+- When working with more than two namespaces, linking every pair using veth pairs is impractical. Instead, establish a virtual network switch (or bridge) on the host to interconnect all namespaces
+- Linux offers tools such as the native Linux bridge or Open vSwitch
+
+Create a new bridge interface
+# ip link add name br0 type bridge
+
+Bring the bridge interface up
+# ip link set br0 up
+
+create new veth pairs to link each namespace to the bridge
+# ip link add veth1 type veth peer name veth1-br
+# ip link add veth2 type veth peer name veth2-br
+
+Attach the veth interfaces to their corresponding namespaces and the bridge
+# ip link set veth1 netns ns1
+# ip link set veth1-br master br0
+# ip link set veth2 netns ns2
+# ip link set veth2-br master br0
+
+Assign IP addresses and activate the interfaces inside each namespace
+# ip netns exec ns1 ip addr add 192.168.15.1/24 dev veth1
+# ip netns exec ns1 ip link set veth1 up
+# ip netns exec ns2 ip addr add 192.168.15.2/24 dev veth2
+# ip netns exec ns2 ip link set veth2 up
+
+To allow the host to communicate with the namespaces, assign an IP from the same subnet to the bridge interface
+# ip addr add 192.168.15.5/24 dev br0
+
+This setup allows ns1 and ns2 to communicate through br0. You can test connectivity using ping
+# ip netns exec ns1 ping -c 3 192.168.15.2
+
+----- Enabling External Connectivity -----
+
+- The internal network created by namespaces and a bridge is isolated from external networks
+- Suppose your host’s external interface utilizes a LAN subnet (e.g., 192.168.1.0/24) and you wish for namespaces to communicate with external systems
+- To enable external connectivity, add a route in the ns1 namespace that directs traffic destined for 192.168.1.0/24 via the host’s IP on the bridge (192.168.15.5)
+
+# ip netns exec ns1 ip route add 192.168.1.0/24 via 192.168.15.5
+
+- After this route is added, the ns1 namespace can reach external networks
+- However, external networks will not recognize the private IP addresses. To address this, configure NAT on the host using iptables
+- This setup masquerades packets from the 192.168.15.0/24 network with the host's external IP, making the traffic routable on the LAN
+- To provide namespaces with Internet access (such as pinging 8.8.8.8), add a default route in the namespace pointing to the host; the host must then perform NAT to forward the traffic correctly
+
+# iptables -t nat -A POSTROUTING -s 192.168.15.0/24 -j MASQUERADE
+
+----- Enabling Inbound Access -----
+
+- Thus far, namespaces are isolated on an internal network and are not directly accessible from external hosts
+- For instance, if the "ns1" namespace runs a web application on port 80, external users cannot access it simply by targeting its private IP
+
+There are two common solutions:
+- Add a static route on the external router or host so that traffic for the 192.168.15.0/24 network is directed through the host’s LAN IP (e.g., 192.168.1.2)
+- Use port forwarding via iptables on the host to redirect traffic arriving at a specific port (e.g., port 80) to the corresponding port in the namespace
+
+Note: The port forwarding method is often preferred, as it eliminates the need to reconfigure external routin
+
+# iptables -t nat -A PREROUTING --dport 80 --to-destination 192.168.15.2:80 -j DNAT
+
+

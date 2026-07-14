@@ -1,0 +1,53 @@
+Kubernetes supports multiple authorization mechanisms, including
+- Node Authorization
+- Attribute-Based Authorization
+- Role-Based Access Control (RBAC)
+- Webhook Authorization
+
+----- Node Authorization -----
+- Node Authorization in Kubernetes is a specialized authorization mode that grants "kubelets" permission to perform API operations. It ensures that kubelets can only access resources related to their assigned nodes, enhancing security and limiting unnecessary privileges. 
+- Requests from kubelets—typically using certificates with names prefixed by "system:node" (Ex system:node:ncs-n18-control-01) as part of the system:nodes group—are authorized by a special component known as the node authorizer.
+
+----- Attribute-Based Authorization -----
+Attribute-based authorization associates specific users or groups with a defined set of permissions. For example, you can grant a user called "dev-user" permissions to view, create, and delete pods. This is achieved by creating a "policy" file in JSON format and passing it to the API server
+
+user / group --> set of permission (Policy-Based Authorization)
+
+{"apiVersion": "abac.authorization.kubernetes.io/v1beta1",
+ "kind": "Policy",
+ "spec": {
+   "user": "developer",
+   "namespace": "dev-team",
+   "resource": "pods",
+   "readonly": true
+ }}
+
+{"kind": "Policy", "spec": {"user": "dev-user", "namespace": "*", "resource": "pods", "apiGroup": "*"}}
+{"kind": "Policy", "spec": {"user": "dev-user-2", "namespace": "*", "resource": "pods", "apiGroup": "*"}}
+{"kind": "Policy", "spec": {"group": "dev-users", "namespace": "*", "resource": "pods", "apiGroup": "*"}}
+{"kind": "Policy", "spec": {"user": "security-1", "namespace": "*", "resource": "csr", "apiGroup": "*"}}
+
+Enabling ABAC
+# kube-apiserver --authorization-mode=ABAC --authorization-policy-file=/etc/kubernetes/abac.json
+
+----- Role-Based Access Control (RBAC) -----
+- RBAC simplifies user permission management by defining roles instead of directly associating permissions with individual users
+- For example, you can create a "developer" role that encompasses only the necessary permissions for application deployment. Developers are then associated with this role, and modifications in user access can be handled by updating the role, affecting all associated users immediately
+- RBAC is considered the standard method for managing access within a Kubernetes cluster
+
+----- Webhook Authorization -----
+- Webhook Authorization in Kubernetes allows external services to make authorization decisions dynamically. When enabled, the API server queries an external REST service to determine whether a request should be allowed or denied (Ex - third-party - Open Policy Agent (OPA))
+
+Enabling Webhook Authorization
+# kube-apiserver --authorization-mode=Webhook --authorization-webhook-config-file=/etc/kubernetes/webhook-config.yaml
+
+-----AlwaysAllow and AlwaysDeny Modes-----
+Kubernetes also supports two basic authorization modes
+- AlwaysAllow: Permits all requests without performing any authorization checks.
+- AlwaysDeny: Denies all requests
+
+----- authorization-mode -----
+[root@ncs-n18-control-01 ~]# cat /etc/kubernetes/kube-apiserver-config | grep authorization
+--authorization-mode=Node,RBAC \
+
+When multiple modes are configured, each request is processed sequentially in the order specified. For example, a user’s request is first evaluated by the node authorizer. If the request does not pertain to node-specific actions and is consequently denied, it is then passed to the next module, such as RBAC. Once a module approves the request, further checks are bypassed and the user is granted access

@@ -1,0 +1,137 @@
+- Multi-container pods are designed to group containers that share the same lifecycle. This means they are created and terminated together,
+- Share a common network namespace (allowing seamless communication via localhost)
+- Have access to shared storage volumes
+- This design simplifies configurations by eliminating the complexities of volume sharing and networking between separate pods
+
+Different types of multi-container setups serve various purposes
+- Sidecar Pattern: Secondary container enhances the primary container.
+                   Used for logging, monitoring, proxying, or configuration updates.
+                   Example - A Fluentd logging container alongside an application
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-webapp
+  labels:
+    name: simple-webapp
+spec:
+  containers:
+    - name: simple-webapp
+      image: simple-webapp
+      ports:
+        - containerPort: 8080
+    - name: log-agent
+      image: log-agent
+                   
+- Init Containers: Runs before the main containers start
+                   Used for setup tasks like downloading dependencies or pre-configuring files
+                   Example - A database schema initialization container
+
+specs:
+  initContainers:
+  - env:
+    - name: KRB_NAMESPACE
+      value: dis-nci
+    - name: KRB5_OS_USER
+      value: ngdb
+    - name: KRB5_SECRET_ADMIN_USER
+      valueFrom:
+        secretKeyRef:
+          key: kdc-http-username
+          name: acp-cdlk-access-secrets
+    - name: KRB5_SECRET_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          key: kdc-http-passwd
+          name: acp-cdlk-access-secrets
+    image: harbor-harbor-core.ncms.svc/dis/kerberos-kadmin:25.1.25217-16
+    imagePullPolicy: Always
+    name: krb5-admin-init
+    resources:
+      limits:
+        cpu: 100m
+        memory: 50Mi
+      requests:
+        cpu: 50m
+        memory: 5Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: false
+    terminationMessagePath: /dev/termination-log
+    terminationMessagePolicy: File
+    volumeMounts:
+    - mountPath: /etc/krb5.conf
+      name: krb5-config-volume
+      subPath: krb5.conf
+    - mountPath: /tmp/krb5-credentials
+      name: shared-data
+    - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      name: kube-api-access-s4ft9
+      readOnly: true
+
+- Adapter Pattern: Converts data formats between containers
+                   Used for normalizing logs or metrics before forwarding them
+                   Example - A container processing logs before sending them to a database
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: adapter-pattern-example
+spec:
+  containers:
+    - name: myapp
+      image: myapp:v1
+      volumeMounts:
+        - name: logs
+          mountPath: /var/log
+    - name: log-adapter
+      image: log-processor:v1
+      args:
+        - "--input=/var/log/app.log"
+        - "--output=/var/log/processed.log"
+      volumeMounts:
+        - name: logs
+          mountPath: /var/log
+  volumes:
+    - name: logs
+      emptyDir: {}
+
+- The primary application writes logs to /var/log/app.log.
+- The adapter container processes and reformats logs, saving them to /var/log/processed.log.
+- Both containers share the same volume (emptyDir), enabling seamless log transformation.
+
+
+- Ambassador Pattern: Acts as a proxy or intermediary for external services
+                      Helps with routing, authentication, and service discovery.
+                      Example - A proxy container directing API requests (like envoyproxy)
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ambassador-pattern-example
+spec:
+  containers:
+    - name: myapp
+      image: myapp:v1
+      ports:
+        - containerPort: 8080
+    - name: ambassador
+      image: envoyproxy/envoy:v1.18.3
+      args:
+        - "--config-path=/etc/envoy/envoy.yaml"
+      ports:
+        - containerPort: 9090
+      volumeMounts:
+        - name: envoy-config
+          mountPath: /etc/envoy
+  volumes:
+    - name: envoy-config
+      configMap:
+        name: envoy-configmap
+        
+- The Ambassador container (Envoy Proxy) runs alongside the main application.
+- All outbound traffic from the application is routed through the proxy, managing communication efficiently.
+

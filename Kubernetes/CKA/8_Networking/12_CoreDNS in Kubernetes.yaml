@@ -1,0 +1,68 @@
+"CoreDNS" is a DNS server designed for flexibility, efficiency, and scalability. It is the default DNS provider for Kubernetes clusters, handling service discovery and internal name resolution
+
+----- CoreDNS Setup in the Cluster -----
+
+- CoreDNS is deployed as a pod within the kube-system namespace. To ensure high availability, Kubernetes runs two replicas of CoreDNS pods managed by a deployment
+- Each pod runs the CoreDNS executable, which you could also run manually if deploying CoreDNS independently
+- CoreDNS requires a configuration file—commonly named "Corefile" and located at /etc/coredns/Corefile—that outlines various plugins used to process DNS queries
+
+cat /etc/coredns/Corefile
+.:53 {
+    errors
+    health
+    kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods insecure
+        upstream
+        fallthrough in-addr.arpa ip6.arpa
+    }
+    prometheus :9153
+    proxy . /etc/resolv.conf
+    cache 30
+    reload
+}
+
+Note that this configuration is stored in a ConfigMap. If adjustments are needed, simply update the ConfigMap
+# kubectl get configmap -n kube-system
+  NAME      DATA   AGE
+  coredns   1      168d
+
+Once the CoreDNS pod is running with the correct configuration, it continuously monitors the Kubernetes API for new pods and services, allowing DNS records to be updated dynamically
+
+----- DNS Service and Pod Configuration -----
+
+- When we deploy CoreDNS solution, It also creates a service to make it available to other components within a cluster. The service is named as kube-dns by default. 
+- The IP address of this service is configured as nameserver on the PODs
+- This configuration is automatically managed by the Kubelet. If you inspect the Kubelet configuration file, you will find entries for both the cluster DNS and the cluster domain
+
+[root@ncs-n18-control-01 ~]# kubectl get pods -n kube-system -o wide | grep -i core
+coredns-tlj4g                                1/1     Running   1 (113d ago)   222d   100.77.212.181    ncs-n18-control-02     <none>           <none>
+coredns-x9mxs                                1/1     Running   1 (113d ago)   222d   100.77.212.175    ncs-n18-control-01     <none>           <none>
+coredns-z597h                                1/1     Running   1 (113d ago)   222d   100.77.212.178    ncs-n18-control-03     <none>           <none>
+
+[root@ncs-n18-control-01 ~]# kubectl get svc -n kube-system
+NAME                          TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)                  AGE
+kube-dns                      ClusterIP   10.254.0.10      <none>        53/UDP,53/TCP,9153/TCP   222d
+
+[root@ncs-n18-control-01 ~]# cat /etc/kubernetes/kubelet-config.yml | grep cluster
+clusterDNS: ['10.254.0.10']
+clusterDomain: "cluster.local"
+
+[cctf@cctf-6cfb654bc7-xstxs app]$ cat /etc/resolv.conf
+search dis-nci.svc.cluster.local svc.cluster.local cluster.local bcmt
+nameserver 10.254.0.10
+options ndots:5 
+
+Note:
+- If a query has fewer than 5 dots (.) in the domain name, the resolver tries search domains first
+- If the query has 5 or more dots, it is treated as a fully qualified domain name (FQDN) and resolved directly
+
+----- Resolving Services and Pods -----
+
+- With the correct DNS configuration, pods can resolve services using different domain name formats
+  web-service
+  web-service.default
+  web-service.default.svc
+  web-service.default.svc.cluster.local
+- search entries in the /etc/resolv.conf file simplify service resolution by allowing shorter names
+- Individual pod names must always be resolved with their complete fully qualified domain name (FQDN)
+  # nslookup 10-244-2-5.default.pod.cluster.local

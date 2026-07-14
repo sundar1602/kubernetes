@@ -1,0 +1,33 @@
+'emptyDir' is atemporary volume in Kubernetes that existsonly for the lifetime of a pod. It is created when a pod starts and isautomatically deleted when the pod is removed.
+
+----- Key Features -----
+-Ephemeral Storage: The data inside an `emptyDir` is lost when the pod shuts down
+-Node-local Storage: The volume resides on the node's disk (or in memory if specified)
+-Shared Between Containers: If a pod has multiple containers, they can all access the same `emptyDir` volume
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: my-pod
+spec:
+  containers:
+    - name: app-container
+      image: my-app
+      volumeMounts:
+        - mountPath: "/cache"
+          name: cache-volume
+  volumes:
+    - name: cache-volume
+      emptyDir: {}
+
+By default, `emptyDir` usesdisk storage, but you can force it to useRAM instead
+
+emptyDir:
+  medium: "Memory"
+
+This can improve performance fortemporary cache or buffering.
+
+-----Use Cases -----
+- Cache storage (e.g., temporary files shared between containers)
+- Scratch space (processing temporary data)
+- Fast-access memory-based storage (for in-memory processing workloads)

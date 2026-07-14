@@ -1,0 +1,38 @@
+- In environments where many users deploy multiple pods, duplicating storage configuration in every pod file can lead to redundancy and increased maintenance efforts. Any required change would need to be propagated across all pod definitions
+- To solve this issue, administrators can create a centralized pool of storage. Users then request portions of this storage as needed by creating "persistent volume claims (PVCs)". This concept is enabled by "persistent volumes (PVs)"
+- A persistent volume is a cluster-wide storage resource defined and managed by an administrator. Applications running on the cluster utilize these PVs by binding to them via persistent volume claims
+
+----- Creating a Persistent Volume -----
+The access modes determine how a volume can be mounted on nodes, such as:
+- ReadWriteOnce(RWO): The volume can be mounted as read-write by a single node
+- ReadOnlyMany(ROX): The volume can be mounted as read-only by multiple nodes
+- ReadWriteMany(RWX): The volume can be mounted as read-write by multiple nodes
+
+Below is an initial portion of the configuration that defines the persistent volume along with its access mode
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-vol1
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+Next, specify the storage capacity for this persistent volume. In our example, we set the capacity to 1Gi. After defining the capacity, choose the volume type. Here, we use the "hostPath" option, which leverages storage from the node's local directory
+
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-vol1
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 1Gi
+  hostPath:
+    path: /tmp/data
+
+# kubectl create -f pv-d
+# kubectl get persistentvolume
+
+
+

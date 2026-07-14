@@ -1,0 +1,46 @@
+# Taints & Tolerations: Taints are applied to nodes to repel pods unless they have a matching toleration. This is useful for reserving nodes for specific workloads 
+
+----- Taint Node -----
+# kubectl taint nodes node-name key=value:taint-effect
+# kubectl taint nodes node1 app=blue:NoSchedule
+
+----- Adding Tolerations -----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx
+  tolerations:
+    - key: "app"
+      value: "blue"
+      operator: "Equal"
+      effect: "NoSchedule"
+      
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx
+  tolerations:
+    - key: "app"
+      operator: "Exists"
+      effect: "NoSchedule"
+
+----- Different Effects -----
+- NoSchedule: Pods that do not tolerate the taint will not be scheduled on the node
+- PreferNoSchedule: The scheduler tries to avoid placing non-tolerating pods on the node, but it is not strictly enforced
+- NoExecute: New pods without a matching toleration will not be scheduled, and existing pods will be evicted from the node
+
+----- Different Operator -----
+- Equal: The pod tolerates the taint only if the key and value match exactly
+- Exists: The pod tolerates the taint as long as the key exists, regardless of its value
+
+----- Tiant for master node -----
+[root@ncs-n18-control-01 ~]# kubectl describe node ncs-n18-control-01 | grep Taint
+Taints:             is_control=true:NoExecute

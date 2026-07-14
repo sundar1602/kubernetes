@@ -1,0 +1,64 @@
+The Downward API in Kubernetes allows a pod to access its own metadata and resource limits without needing to call the Kubernetes API server. 
+It helps applications retrieve details such as 
+- pod name
+- namespace
+- CPU/memory requests and limits
+- labels
+
+Key Features of Downward API:
+- Provides Metadata:
+  Pod name, namespace, labels, annotations.
+- Exposes Resource Limits:
+  CPU/memory requests and limits from the pod spec.
+- Does Not Require API Calls:
+  Applications can access these details without making external requests.
+- Two Ways to Use It:
+  Environment Variables (valueFrom)
+  Mounted Files (using downwardAPI volumes)
+  
+----- Using Downward API in Environment Variables -----
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: downward-api-example
+spec:
+  containers:
+    - name: myapp
+      image: myapp:v1
+      env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+              
+----- Using Downward API in a Volume -----
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: downward-api-volume
+spec:
+  containers:
+    - name: myapp
+      image: myapp:v1
+      volumeMounts:
+        - name: metadata-volume
+          mountPath: /etc/pod-info
+  volumes:
+    - name: metadata-volume
+      downwardAPI:
+        items:
+          - path: "labels"
+            fieldRef:
+              fieldPath: metadata.labels
+          - path: "cpu_request"
+            resourceFieldRef:
+              resource: requests.cpu
+
+
+

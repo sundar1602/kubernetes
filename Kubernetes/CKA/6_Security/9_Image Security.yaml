@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+spec:
+  containers:
+    - name: nginx
+      image: nginx
+      
+Notice the image name "nginx". This follows Docker’s image naming convention. When a repository name is provided without a user or account, Docker defaults to the "library" account. In this example, "nginx" is interpreted as "library/nginx", which represents Docker’s official image maintained by a dedicated team that follows industry best practices
+
+If you create your own account and build custom images, you should update the image name accordingly. For instance
+# image: your-account/nginx
+
+By default, Docker pulls images from Docker Hub (with the DNS name docker.io) if no other registry is specified. The registry is a centralized storage where images are pushed during creation or updates, and subsequently pulled during deployment
+
+### Private Registry in K8s ###
+
+When referencing an image from a private registry, the full image path should be specified. For example
+# image: docker.io/library/nginx
+
+Authentication for Private Registries
+# docker login private-registry.io
+
+To pull an image from a private registry within a pod, specify the full image path in your pod definition
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+spec:
+  containers:
+    - name: nginx
+      image: private-registry.io/apps/internal-app
+      
+Create a Kubernetes secret of type Docker registry
+# kubectl create secret docker-registry regcred \
+  --docker-server=private-registry.io \
+  --docker-username=registry-user \
+  --docker-password=registry-password \
+  --docker-email=registry-user@org.com
+  
+Once the secret is created, reference it in your pod specification using the imagePullSecrets section
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+spec:
+  containers:
+    - name: nginx
+      image: private-registry.io/apps/internal-app
+  imagePullSecrets:
+    - name: regcred
+  

@@ -1,0 +1,23 @@
+- Docker vs Containerd
+  1. CLI tools - ctr (Containerd), nerdctl (containerd -docker like), crictl (k8s community - all cri compatible Runtime)
+  2. containers manually created using crictl may be removed by the Kubelet, as they are not registered as part of a Kubernetes Pod
+- ETCD
+  1. ETCD it will by default listen on port "2379"
+  2. [root@ncs-n18-control-01 ~]# etcdctl version
+     etcdctl version: 3.5.14
+     API version: 3.5
+- Kube Scheduler schedules a pod based on filterning & ranking of node & binding 
+- Imperative Approach - This method instructs Kubernetes on both what needs to be done and how it should be done
+  kubectl run --image=nginx nginx
+  kubectl create deployment --image=nginx nginx
+  kubectl expose deployment nginx --port 80
+  kubectl edit deployment nginx
+  kubectl scale deployment nginx --replicas=5
+  kubectl set image deployment nginx nginx=nginx:1.18
+  kubectl create -f nginx.yaml
+  kubectl replace -f nginx.yaml
+  kubectl delete -f nginx.yaml
+- Declarative Approach -  The declarative approach enables you to specify the desired state of your infrastructure through configuration files (typically written in YAML)
+  kubectl apply -f nginx.yaml
+- Use "kubectl apply" when you want a declarative approach that adds or updates fields incrementally without overwriting unspecified ones
+- Use "kubectl replace" Updates a resource imperatively by completely replacing the existing resource's configuration with what is defined in the YAML file

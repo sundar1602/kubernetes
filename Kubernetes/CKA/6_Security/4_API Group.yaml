@@ -1,0 +1,92 @@
+----- Understanding the Kubernetes API -----
+The Kubernetes API is the primary interface for interacting with your cluster. Whether using the command-line tool kubectl or directly sending HTTP requests via REST, every interaction communicates with the API server
+
+For example:
+[root@ncs-n18-control-01 ~]# curl https://k8s-apiserver.ncs:6443/version --key /etc/kubernetes/ssl/cluster-admin-key.pem --cert /etc/kubernetes/ssl/cluster-admin.pem --cacert /etc/kubernetes/ssl/ca.pem
+{
+  "major": "1",
+  "minor": "25",
+  "gitVersion": "v1.25.16",
+  "gitCommit": "c5f43560a4f98f2af3743a59299fb79f07924373",
+  "gitTreeState": "clean",
+  "buildDate": "2023-11-15T22:28:05Z",
+  "goVersion": "go1.20.10",
+  "compiler": "gc",
+  "platform": "linux/amd64"
+  
+/version - to check the version 
+/api/v1/pods - for listing pods 
+
+----- API Groups and Their Purpose -----
+The Kubernetes API is grouped into multiple groups based on their purpose like 
+- /version : To viewing the version of the cluster
+- /healthz /livez /readyz : To check the health of the API Server 
+- /logs : integrating with third party logging applications
+- /metrics : Resource usage metrics, such as container CPU and memory usage, are available in Kubernetes through the Metrics API. These metrics can be accessed either directly by the user with the kubectl top command, or by a controller in the cluster
+
+- /api : core group api for cluster functionality 
+- /apis : named group api for cluster functionality 
+
+----- Core API Group -----
+Contains the essential features of Kubernetes such as namespaces, pods, replication controllers, events, endpoints, nodes, bindings, persistent volumes, persistent volume claims, config maps, secrets, and services
+
+----- Named API Groups -----
+- Provides an organized structure for newer features. These groups include likeapps, extensions, networking, storage, authentication, and authorization
+- For example, under the apps group, you’ll find Deployments, ReplicaSets, and StatefulSets, whereas the networking group hosts resources such as Network Policies. Certificate-related resources like Certificate Signing Requests are also grouped under their relevant named groups
+
+[root@ncs-n18-control-01 ~]# curl https://k8s-apiserver.ncs:8443/apis --key /etc/kubernetes/ssl/cluster-admin-key.pem --cert /etc/kubernetes/ssl/cluster-admin.pem --cacert /etc/kubernetes/ssl/ca.pem | grep name
+"name": "apiregistration.k8s.io",
+"name": "apps",
+"name": "events.k8s.io",
+"name": "authentication.k8s.io",
+"name": "authorization.k8s.io",
+"name": "autoscaling",
+"name": "batch",
+"name": "certificates.k8s.io",
+"name": "networking.k8s.io",
+"name": "policy",
+"name": "rbac.authorization.k8s.io",
+"name": "storage.k8s.io",
+"name": "admissionregistration.k8s.io",
+"name": "apiextensions.k8s.io",
+"name": "scheduling.k8s.io",
+"name": "coordination.k8s.io",
+"name": "node.k8s.io",
+"name": "discovery.k8s.io",
+"name": "flowcontrol.apiserver.k8s.io",
+"name": "acme.cert-manager.io",
+"name": "cbur.csf.nokia.com",
+"name": "ceph.rook.io",
+"name": "cert-manager.io",
+"name": "configuration.ckng.com",
+"name": "csf.nokia.com",
+"name": "monitoring.coreos.com",
+"name": "mt.ncm.nokia.com",
+"name": "mutations.gatekeeper.sh",
+"name": "setting.nokia.com",
+"name": "snapshot.storage.k8s.io",
+"name": "templates.gatekeeper.sh",
+"name": "config.gatekeeper.sh",
+"name": "constraints.gatekeeper.sh",
+"name": "expansion.gatekeeper.sh",
+"name": "externaldata.gatekeeper.sh",
+"name": "keda.sh",
+"name": "ncm.nokia.com",
+"name": "nfd.k8s-sigs.io",
+"name": "objectbucket.io",
+"name": "topology.node.k8s.io",
+"name": "status.gatekeeper.sh",
+"name": "external.metrics.k8s.io",
+"name": "metrics.k8s.io",
+ 
+Named --> Groups --> Version --> Reosurces --> Verbs 
+ 
+----- Kubectl Proxy -----
+- Kubectl Proxy - is an HTTP proxy service created by kubectl utility to access the kube-api server. We can access the kubectl proxy service at port 8001 and the proxy will use the credentials from kube-config file to forward your request from local machine to the kube api server
+- The proxy runs only on our laptop and is only accessible within our laptop, By default it accept traffic from the loopback address 127.0.0.1 only (localhost) . If it not accessible from outside
+   # kubectl proxy --port=8001 (command to start)
+- What all can we do with this Kubectl proxy ??
+   1. can make any kind of API requests to the API server
+   2. We can proxy our request to any service that's running within the Kubernetes cluster
+      Ex: curl http://localhost:8001/api/v1/namespaces/<namespace>/services/<service name>/proxy
+- We can also use "port forward" (Ex - 28080 port in laptop to 80 port of the nginx service running in cluster)

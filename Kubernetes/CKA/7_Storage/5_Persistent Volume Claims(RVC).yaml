@@ -1,0 +1,51 @@
+- Persistent volumes and persistent volume claims are two distinct objects in Kubernetes. An administrator is responsible for creating PVs, while users create PVCs to request storage resources
+- When a PVC is created, Kubernetes automatically binds it to a PV that meets the requested capacity, access modes, volume modes, and storage class
+- Kubernetes evaluates several factors when binding a PVC to a PV. If multiple PVs can satisfy a claim, you can use labels and selectors to bind the claim to a specific volume
+- It is important to note that if a smaller PVC is matched with a larger PV that meets all criteria, the unrequested capacity remains unused by any other PVC
+- If no PV satisfies the claim’s requirements, the PVC will remain in a pending state until a new, suitable PV becomes available
+
+----- Creating a Persistent Volume Claim -----
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myclaim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Mi
+
+# kubectl create -f pvc-definition.yaml
+# kubectl get persistentvolumeclaim
+  NAME      STATUS   VOLUME   CAPACITY   ACCESS MODES
+  myclaim   Pending
+  
+Kubernetes will inspect the available PV. Suppose, in our example, a PV is configured with 1GiB storage and compatible access modes — if it meets the PVC’s criteria, it will automatically bind to the PVC
+
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-voll
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 1Gi
+  awsElasticBlockStore:
+    volumeID: <volume-id>
+    fsType: ext4
+
+After the binding process, running the kubectl get persistentvolumeclaim command will show that the PVC has been successfully bound to the matching PV
+
+----- Deleting a PVC and Persistent Volume Reclaim Policies -----
+
+To delete a PVC, use the following command
+# kubectl delete persistentvolumeclaim myclaim
+
+When a PVC is deleted, what happens next depends on the underlying persistent volume's reclaim policy. The "reclaim policy" determines the fate of the PV and can be configured as follows
+Retain: The PV remains in the cluster after the PVC is deleted. An administrator must manually reclaim it
+Delete: The PV is automatically deleted along with the PVC, releasing the storage on the physical device
+Recyle (Depricated): The PV data is scrubbed before reuse by new claims
+

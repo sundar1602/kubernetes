@@ -1,0 +1,14 @@
+# Node Selector: A simple way to schedule pods on specific nodes by matching labels
+
+# kubectl label nodes node-1 size=Large   
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+spec:
+  containers:
+    - name: data-processor
+      image: data-processor
+  nodeSelector:
+    size: Large

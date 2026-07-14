@@ -1,0 +1,62 @@
+----- SSH Authentication -----
+1. Key Generation:
+   - SSH keys are generated using the ssh-keygen command on the client. 
+   - This creates a pair of keys - a private key (kept secret on the client) and a public key (shared with the server). 
+   - The private key is used to decrypt messages and authenticate the client. 
+   - The public key is used to verify the client's identity and encrypt messages. 
+2. Key Exchange and Authentication:
+   - The client initiates the SSH connection (Sends it public key - /root/.ssh/authorized_keys in server), and the server sends a public key (/root/.ssh/known_hosts in client)
+   - The server challenges the client by sending an encrypted message using public key shared. 
+   - The client decrypts the challenge using its private key and responds to the server. 
+   - The server decrypts the client's response using the public key, verifying the client's identity. 
+   - If verification is successful, the server grants access to the client. 
+3. Session Encryption:
+   - Once authenticated, SSH uses symmetric encryption to encrypt the data transmitted between the client and server.
+   - A session key is generated, and both the client and server use this key to encrypt and decrypt data.
+   - This ensures that the communication between the client and server is secure and protected. 
+4. Secure Authentication:
+   - SSH key-based authentication is more secure than password-based authentication because it eliminates the need to transmit passwords over the network. 
+   - The server only needs to verify the public key, and the client's private key is never transmitted. 
+   - This strengthens security and prevents unauthorized access. 
+   - In summary, SSH keys utilize asymmetric encryption for authentication and symmetric encryption for session encryption, providing a robust and secure way to connect to remote Linux servers
+   
+----- Web server using HTTPS -----
+- The server generates a key pair (private and public keys)
+- Upon a user's initial HTTPS request, the server sends its public key embedded within a certificate
+- The client's browser encrypts a newly generated symmetric key using the server’s public key
+- The encrypted symmetric key is sent back to the server
+- The server decrypts the symmetric key using its private key
+- All subsequent communications are encrypted with this symmetric key
+
+----- certificate -----
+A certificate contains essential details that help verify its authenticity
+- Identity of the issuing authority
+- The server’s public key
+- Domain and other related information
+
+Certificate:
+Data:
+  Serial Number: 420327018966204255
+  Signature Algorithm: sha256WithRSAEncryption
+  Issuer: CN=kubernetes
+  Validity
+    Not After : Feb  9 13:41:28 2020 GMT
+  Subject: CN=my-bank.com
+  X509v3 Subject Alternative Name:
+    DNS:mybank.com, DNS:i-bank.com,
+    DNS:we-bank.com,
+  Subject Public Key Info:
+    00:b9:b0:55:24:fb:a4:ef:77:73:7c:9b
+    
+----- Certficate Authority -----
+- Browsers rely on Certificate Authorities (CAs) to sign and validate certificates
+- Renowned CAs, such as Symantec, DigiCert, Komodo, and GlobalSign, use their private keys to sign certificate signing requests (CSRs)
+- When you generate a CSR for your web server, it is sent to a CA for signing. Once your details are validated, the CA signs the certificate and sends it back to be installed on your web server.
+- When a user accesses your website, the process is as follows
+  - The server presents the certificate.
+  - The browser validates it using pre-installed CA public keys.
+  - Upon successful validation, the browser and server establish a secure session using a symmetric key exchanged via asymmetric encryption
+  
+----- Naming Conventions -----
+- certificates containing public keys typically have extensions such as .crt or .pem (e.g., server.crt, server.pem or client.crt, client.pem)
+- private key files usually include "key" in the filename or extension (e.g., server.key or server-key.pem)

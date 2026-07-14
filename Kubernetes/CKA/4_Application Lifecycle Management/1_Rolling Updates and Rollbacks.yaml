@@ -1,0 +1,24 @@
+Create the deployment	
+# kubectl create -f deployment-definition.yml
+List existing deployments	
+# kubectl get deployments
+Update deployment from the YAML definition	
+# kubectl apply -f deployment-definition.yml
+Update the container image with kubectl set image	
+# kubectl set image deployment/myapp-deployment nginx-container=nginx:1.9.1
+Check the status of the rollout	
+# kubectl rollout status deployment/myapp-deployment
+Rollback to a previous deployment revision	
+# kubectl rollout undo deployment/myapp-deployment
+Check the rollout status of deployment 
+# kubectl rollout status deployment/summarizationengine -n dis-nci
+Check the rollout history 
+# kubectl rollout history deployment/summarizationengine -n dis-nci
+
+## Deployment Strategies ## 
+
+- Recreate 
+- Rolling Update 
+- Blue/Green 
+- Carnary 
+- Shadow 

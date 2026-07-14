@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-service
+spec:
+  type: NodePort
+  ports:
+    - targetPort: 80
+      port: 80
+      nodePort: 30008
+  selector:
+    app: myapp
+    type: front-end
+
+- targetPort: specifies the Pod’s application port.
+- port: is the port on the service that acts as a virtual server port within the cluster.
+- nodePort: maps the external request to the specific port on the node (ensure it’s between 30000 and 32767)
+
+# kubectl create -f service-definition.yml
+# curl http://192.168.1.2:30008 <IP address is the NodeIP>
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: back-end
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 80
+  selector:
+    app: myapp
+    type: back-end
+
+# kubectl create -f service-definition.yml
+
+--- Example for Service and endpoint slice from product ---
+
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    meta.helm.sh/release-name: webservice
+    meta.helm.sh/release-namespace: dis-nci
+    prometheus.io/path: /application/prometheus
+    prometheus.io/scrape: "false"
+  creationTimestamp: "2025-01-21T13:41:31Z"
+  labels:
+    app: webservice
+    app.kubernetes.io/managed-by: Helm
+    chart: webservice-25.2.25322-16
+    heritage: Helm
+    release: webservice
+  name: webservice
+  namespace: dis-nci
+spec:
+  clusterIP: 10.254.18.166
+  clusterIPs:
+  - 10.254.18.166
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: drsvc-http
+    port: 8080
+    protocol: TCP
+    targetPort: http
+  selector:
+    app: webservice
+    release: webservice
+  sessionAffinity: None
+  type: ClusterIP
+status:
+  loadBalancer: {}
+  
+addressType: IPv4
+apiVersion: discovery.k8s.io/v1
+endpoints:
+- addresses:
+  - 192.168.137.119
+  conditions:
+    ready: true
+    serving: true
+    terminating: false
+  hostname: webservice-0
+  nodeName: ncs-n18-worker-06
+  targetRef:
+    kind: Pod
+    name: webservice-0
+    namespace: dis-nci
+    uid: 988fe916-16a1-47eb-9bc7-4b8af932da8d
+kind: EndpointSlice
+metadata:
+  annotations:
+    endpoints.kubernetes.io/last-change-trigger-time: "2025-05-03T20:17:37Z"
+  creationTimestamp: "2025-01-21T13:41:31Z"
+  generateName: webservice-
+  generation: 128
+  labels:
+    app: webservice
+    app.kubernetes.io/managed-by: Helm
+    chart: webservice-25.2.25322-16
+    endpointslice.kubernetes.io/managed-by: endpointslice-controller.k8s.io
+    heritage: Helm
+    kubernetes.io/service-name: webservice
+    release: webservice
+  name: webservice-rmvrm
+  namespace: dis-nci
+  ownerReferences:
+  - apiVersion: v1
+    blockOwnerDeletion: true
+    controller: true
+    kind: Service
+    name: webservice
+    uid: 274e1142-51c5-44bc-b80c-9b091525cfda
+  resourceVersion: "189863183"
+  uid: df764828-d711-47d9-b750-ad6d2ca70332
+ports:
+- name: drsvc-http
+  port: 8080
+  protocol: TCP
+  
+[root@ncs-n18-control-01 ~]# kubectl get pods  -n dis-nci -o wide | grep -i webservice
+webservice-0                                                      2/2     Running     0              17d     192.168.137.119   ncs-n18-worker-06    <none> 
+

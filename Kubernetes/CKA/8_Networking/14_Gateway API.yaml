@@ -1,0 +1,193 @@
+Gateway API is an official Kubernetes project designed to improve both layer 4 and layer 7 routing. It represents the next evolution in Kubernetes Ingress, load balancing, and service mesh APIs
+
+----- Benefits of Gateway API -----
+
+- One of the key limitations with Ingress is multi-tenancy. 
+- Gateway API addresses this by splitting the responsibilities among three objects, each managed by a different persona
+  Infrastructure Providers: They define the "GatewayClass", which specifies the underlying network infrastructure (e.g., NGINX, Traefik, or another load balancer).
+  Cluster Operators: They create "Gateway" objects as instances of a GatewayClass.
+  Application Developers: They configure "HTTPRoutes" (or other routes like TCPRoute or gRPCRoute) that attach to the Gateway
+- Unlike Ingress, which only supports HTTP routing, Gateway API broadens support to include multiple protocols
+
+- GatewayClass object specifies the network infrastructure controller (Gateway API-compatible controllers like NGINX Gateway Controller)
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: GatewayClass
+  metadata:
+    name: example-class
+  spec:
+    controllerName: example.com/gateway-controller
+
+- Define a Gateway that references the GatewayClass and sets up an HTTP listener on port 80
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: Gateway
+  metadata:
+    name: example-gateway
+  spec:
+    gatewayClassName: example-class
+    listeners:
+      - name: http
+        protocol: HTTP
+        port: 80
+
+- Application developers then create an HTTPRoute to define routing rules. In the following example, requests for "www.example.com" with a path prefix of "/login" are directed to the "example-svc" backend on port 8080
+
+  apiVersion: gateway.networking.k8s.io/v1
+  kind: HTTPRoute
+  metadata:
+    name: example-httproute
+  spec:
+    parentRefs:
+      - name: example-gateway
+    hostnames:
+      - "www.example.com"
+    rules:
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /login
+        backendRefs:
+          - name: example-svc
+            port: 8080
+
+   This declarative configuration explicitly defines both matching rules and backend mapping, eliminating the reliance on ambiguous annotations
+   Additionally, it paves the way for supporting protocols beyond HTTP, such as TCP or gRPC
+ 
+----- Streamlined TLS Termination -----
+
+- Another advantage of Gateway API is its clear and structured approach to TLS configuration
+- With Ingress, configuring HTTPS typically involves both native TLS settings and controller-specific annotations
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: secure-app
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  tls:
+  - hosts:
+      - secure.example.com
+    secretName: tls-secret
+
+- The equivalent configuration in Gateway API is both straightforward and self-contained
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: secure-gateway
+spec:
+  gatewayClassName: example-gc
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: tls-secret
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+          
+----- Traffic Splitting for Canary Deployments -----
+
+- Ingress can handle traffic splitting through controller-specific annotations
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: canary-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "20"
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app-v2
+                port:
+                  number: 80
+
+- With Gateway API, traffic splitting is declared directly in the HTTPRoute, making it more transparent
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: split-traffic
+spec:
+  parentRefs:
+    - name: app-gateway
+  rules:
+    - backendRefs:
+        - name: app-v1
+          port: 80
+          weight: 80
+        - name: app-v2
+          port: 80
+          weight: 20
+          
+This clear definition of traffic distribution simplifies canary deployments without relying on hidden annotations
+
+----- Advanced Configurations: CORS -----
+
+- Managing advanced configurations such as CORS with Ingress often requires multiple annotations
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cors-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, PUT, POST"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://allowed-origin.com"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+    
+
+- With Gateway API, CORS is configured in a centralized, declarative manner using filters
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cors-route
+spec:
+  parentRefs:
+    - name: my-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            add:
+              - name: Access-Control-Allow-Origin
+                value: "*"
+              - name: Access-Control-Allow-Methods
+                value: "GET, POST, PUT, DELETE, OPTIONS"
+              - name: Access-Control-Allow-Headers
+                value: "Content-Type,Authorization"
+              - name: Access-Control-Allow-Credentials
+                value: "true"
+              - name: Access-Control-Max-Age
+                value: "3600"
+      backendRefs:
+        - name: api-service
+        
+----- Ingress VS Gateway API -----
+
+Feature	              Ingress	         Gateway API
+Protocol Support	  Only HTTP/HTTPS	 TCP, UDP, WebSockets, gRPC
+Multi-Tenant Control  ❌ No	             ✅ Yes
+Traffic Policies	  Basic	             Advanced (timeouts, retries, failover)
+Multi-Cloud Support	  ❌ No	             ✅ Yes
+Built-in Security	  Limited	         Advanced authentication & TLS
+
+Gateway API user Guide - https://gateway-api.sigs.k8s.io/guides/
+
+So, The Gateway API enables expressive, structured routing with features like header rewrites, traffic splits, and protocol flexibility. Starting with HTTP basics lays a strong foundation before incorporating advanced protocols like TLS and TCP. This ensures a smooth, secure, and scalable ingress strategy in your Kubernetes clusters

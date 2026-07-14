@@ -1,0 +1,117 @@
+----- Creating a Role -----
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: developer
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["list", "get", "create", "update", "delete"]
+- apiGroups: [""]
+  resources: ["ConfigMap"]
+  verbs: ["create"]
+  
+[root@ncs-n18-control-01 ~]# kubectl get role -n dis-nci webservice -o yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    meta.helm.sh/release-name: webservice
+    meta.helm.sh/release-namespace: dis-nci
+  creationTimestamp: "2025-01-21T13:41:31Z"
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  name: webservice
+  namespace: dis-nci
+  resourceVersion: "79519589"
+  uid: 6df2c97c-9b84-4683-b114-89374dee06f4
+rules:
+- apiGroups:
+  - '*'
+  resources:
+  - '*'
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - create
+  - delete
+ 
+# kubectl create -f developer-role.yaml
+  
+Note: 
+- For resources in the core API group, provide an empty string ("") for the apiGroups field
+- Both roles and role bindings are namespace-scoped. This example assumes usage within the default namespace. To manage access in a different namespace, update the YAML metadata accordingly
+
+----- Creating a Role Binding -----
+After defining a role, you need to bind it to a user. A role binding links a user to a role within a specific namespace
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: devuser-developer-binding
+subjects:
+- kind: User
+  name: dev-user
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: developer
+  apiGroup: rbac.authorization.k8s.io
+
+# kubectl create -f devuser-developer-binding.yaml
+
+[root@ncs-n18-control-01 ~]# kubectl get rolebinding -n dis-nci webservice -o yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    meta.helm.sh/release-name: webservice
+    meta.helm.sh/release-namespace: dis-nci
+  creationTimestamp: "2025-01-21T13:41:31Z"
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  name: webservice
+  namespace: dis-nci
+  resourceVersion: "79519594"
+  uid: eff982e9-a9a5-4e08-b670-92bff8413513
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: webservice
+subjects:
+- kind: ServiceAccount
+  name: webservice
+  namespace: dis-nci
+  
+----- Verifying Roles and Role Bindings -----
+# kubectl get roles
+# kubectl get rolebindings
+# kubectl describe role developer
+# kubectl describe rolebinding devuser-developer-binding
+
+----- Testing Permissions with kubectl auth -----
+
+# kubectl auth can-i create deployments
+yes
+
+# kubectl auth can-i delete nodes
+no 
+
+To test permissions for a specific user without switching user contexts, use the --as flag
+# kubectl auth can-i create deployments --as dev-user
+yes
+
+----- Limiting Access to Specific Resources -----
+In some scenarios, you may want to restrict user access to a select group of resources. For example, if you have multiple pods in a namespace but only intend to provide access to pods named "blue" and "orange," you can utilize the resourceNames field in the role rule
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: developer
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "create", "update"]
+  resourceNames: ["blue", "orange"]
